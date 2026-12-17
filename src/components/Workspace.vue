@@ -3,8 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NDropdown, useMessage } from 'naive-ui'
 import { displayName, logout } from '../auth'
-import { api } from '../api'
-import { boardHref } from '../reportKind'
+import { findOperationsPath } from '../navigation'
 
 const route = useRoute()
 const router = useRouter()
@@ -26,8 +25,7 @@ watch(() => route.path, async path => {
   collapsed.value = path.startsWith('/designer/') || window.innerWidth < 540
   if (operations.value && path !== '/reports') return
   try {
-    const report = (await api.listReports()).find(item => boardHref(item)?.startsWith('/operations/'))
-    operations.value = report ? boardHref(report)! : ''
+    operations.value = await findOperationsPath()
   } catch {
     operations.value = ''
   }

@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NButton, NDropdown, NInput, NModal, NPagination, NSelect, type DropdownOption } from 'naive-ui'
 import { useRouter } from 'vue-router'
 import { api } from '../api'
-import UserMenu from '../components/UserMenu.vue'
 import { boardEntry, boardHref, isBoard } from '../reportKind'
 import type { Category, ReportSummary } from '../types'
 
@@ -387,8 +386,6 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
       <span class="spacer"></span>
       <n-input v-model:value="keyword" class="topbar-search" placeholder="搜索报表或说明" clearable />
       <n-button v-if="!recycle" type="primary" :disabled="loading" @click="openCreate">新建报表</n-button>
-
-      <UserMenu />
     </Teleport>
 
     <p v-if="error" class="banner">{{ error }}</p>

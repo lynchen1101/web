@@ -1,72 +1,20 @@
+// 临时演示入口，只记录进入状态，不参与业务接口鉴权。
+const key = 'report-studio:demo'
+export const displayName = '演示用户'
 
-import { computed, ref } from 'vue'
-
-export interface CurrentUser {
-  username: string
-  displayName: string
+export function checkSession() {
+  return sessionStorage.getItem(key) === '1' || Number(localStorage.getItem(key)) > Date.now()
 }
 
-export const sessionUser = ref<CurrentUser | null>(null)
-export const displayName = computed(() => sessionUser.value?.displayName || sessionUser.value?.username || '')
-
-let loaded = false
-let inflight: Promise<CurrentUser | null> | null = null
-
-export function ensureSession(): Promise<CurrentUser | null> {
-  if (loaded) return Promise.resolve(sessionUser.value)
-  if (!inflight) {
-    inflight = fetch('/api/auth/me')
-      .then(async (response) => {
-        if (response.status === 401) {
-          sessionUser.value = null
-          loaded = true
-          return null
-        }
-        if (!response.ok) {
-          const body = await response.json().catch(() => null)
-          throw new Error(body?.message || '无法确认登录状态')
-        }
-        const body = await response.json()
-        sessionUser.value = { username: body.username, displayName: body.displayName }
-        loaded = true
-        return sessionUser.value
-      })
-      .finally(() => {
-        inflight = null
-      })
+export function login(remember = false) {
+  if (remember) {
+    localStorage.setItem(key, String(Date.now() + 7 * 86400000))
+  } else {
+    sessionStorage.setItem(key, '1')
   }
-  return inflight
 }
 
-export function markLoggedOut() {
-  sessionUser.value = null
-  loaded = true
-}
-
-export async function login(username: string, password: string): Promise<CurrentUser> {
-  const response = await fetch('/api/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
-  })
-  const body = await response.json().catch(() => null)
-  if (!response.ok) {
-    throw new Error(body?.message || '登录失败')
-  }
-  sessionUser.value = { username: body.username, displayName: body.displayName }
-  loaded = true
-  return sessionUser.value
-}
-
-export async function logout() {
-  await fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined)
-  markLoggedOut()
-}
-
-export function safeRedirect(value: unknown) {
-  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/login')) {
-    return '/reports'
-  }
-  return value
-
+export function logout() {
+  sessionStorage.removeItem(key)
+  localStorage.removeItem(key)
 }

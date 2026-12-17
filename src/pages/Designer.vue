@@ -5,7 +5,6 @@ import { useRoute, useRouter } from 'vue-router'
 import ColumnCanvas from '../components/ColumnCanvas.vue'
 import GridView from '../components/GridView.vue'
 import { api } from '../api'
-import UserMenu from '../components/UserMenu.vue'
 import { boardHref } from '../reportKind'
 import type { Dataset, Datasource, QueryResult } from '../types'
 import {
@@ -1106,7 +1105,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <button type="button" class="quiet" @click="save">保存</button>
           <button class="primary" type="button" @click="preview">预览</button>
         </template>
-        <UserMenu />
       </div>
     </Teleport>
     <p v-if="error" class="banner">{{ error }}</p>

@@ -607,6 +607,16 @@ function readBody(req: { on: (event: string, listener: (chunk?: Buffer) => void)
   })
 }
 
+function readCookie(header: string | undefined, name: string) {
+  const item = (header || '').split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))
+  if (!item) return ''
+  try {
+    return decodeURIComponent(item.slice(name.length + 1))
+  } catch {
+    return ''
+  }
+}
+
 function sendJson(res: { statusCode: number; setHeader: (name: string, value: string) => void; end: (body?: string) => void }, status: number, body?: unknown) {
   res.statusCode = status
   if (status === 204) {
@@ -635,7 +645,8 @@ export function mockApiPlugin(): Plugin {
           res.setHeader('Cache-Control', 'no-store')
           const text = method === 'GET' || method === 'DELETE' ? '' : await readBody(req)
           const body = text ? JSON.parse(text) as Record<string, unknown> : {}
-          const handled = handle(state, method, path, url, body, res)
+          const sessionUser = readCookie(req.headers.cookie, 'rs_user')
+          const handled = handle(state, method, path, url, body, res, sessionUser)
           if (!handled) sendJson(res, 404, { message: `mock 未实现：${method} ${path}` })
         } catch (error) {
           const message = error instanceof Error ? error.message : 'mock 处理失败'
@@ -742,7 +753,24 @@ function handle(
   url: URL,
   body: Record<string, unknown>,
   res: { statusCode: number; setHeader: (name: string, value: string) => void; end: (body?: string) => void },
+  sessionUser = '',
 ) {
+  if (path === '/api/auth/me' && method === 'GET') {
+    if (!sessionUser) return sendJson(res, 401, { message: '未登录' })
+    return sendJson(res, 200, { username: sessionUser, displayName: sessionUser })
+  }
+  if (path === '/api/auth/login' && method === 'POST') {
+    const username = String(body.username || '').trim()
+    const password = String(body.password || '')
+    if (!username || !password) return sendJson(res, 400, { message: '请输入用户名和密码' })
+    res.setHeader('Set-Cookie', `rs_user=${encodeURIComponent(username)}; Path=/; SameSite=Lax`)
+    return sendJson(res, 200, { username, displayName: username })
+  }
+  if (path === '/api/auth/logout' && method === 'POST') {
+    res.setHeader('Set-Cookie', 'rs_user=; Path=/; Max-Age=0; SameSite=Lax')
+    return sendJson(res, 204)
+  }
+
   if (path === '/api/codes' && method === 'GET') {
     const text = url.searchParams.get('text') || 'MOCK'
     res.statusCode = 200
