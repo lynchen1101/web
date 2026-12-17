@@ -5,23 +5,23 @@
   <title>叫料计划直接释放率</title>
   <script src="../vendor/echarts.min.js"></script>
   <link rel="stylesheet" href="theme.css" />
+  <script>if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embed");</script>
 </head>
 <body>
+  <section class="panel" id="board-query"></section>
   <div id="app"></div>
   <script src="panel.js"></script>
   <script src="query-params.js"></script>
   <script src="query-api.js"></script>
   <script src="data-config.js"></script>
   <script src="board-assembler.js"></script>
+  <script src="mpo-date-org-query.js"></script>
   <script>
     let sets = {};
 
     async function main() {
-      const params = QueryParams.fromSearch();
-      const body = { start_date: params.start_date, end_date: params.end_date };
-      if (params.organization_code) body.organization_code = params.organization_code;
       try {
-        const { rows } = await QueryApi.runDataset(MpoDataConfig.datasets.call, body);
+        const { rows } = await QueryApi.runDataset(MpoDataConfig.datasets.call, MpoDateOrgQuery.toRunBody());
         sets = BoardAssembler.callSetsFromRows(rows);
         Board.mount(BoardAssembler.buildCall(rows));
         const chart = echarts.getInstanceByDom(document.getElementById("chart-0"));
@@ -39,6 +39,7 @@
         document.getElementById("app").innerHTML = '<p class="meta">加载失败：' + e.message + "</p>";
       }
     }
+    MpoDateOrgQuery.mount({ onSearch: () => main() });
     main();
   </script>
 </body>

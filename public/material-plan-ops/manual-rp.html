@@ -7,7 +7,7 @@
   <script src="../vendor/echarts.min.js"></script>
   <script>if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embed");</script>
   <style>
-    html.embed h1, html.embed .hint, html.embed #board-filter { display: none; }
+    html.embed h1, html.embed .hint { display: none; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -78,7 +78,7 @@
       <label>开始日期<input id="d-start" type="date" value="2026-04-01" /></label>
       <label>结束日期<input id="d-end" type="date" value="2027-08-31" /></label>
       <label>组织<select class="sel"><option value="">全部组织</option></select></label>
-      <button type="button" class="btn-refresh" id="btn-refresh">刷新</button>
+      <button type="button" class="btn-refresh" id="btn-refresh">查询</button>
     </div>
   </section>
   <section class="panel">
@@ -150,8 +150,9 @@
     }
 
     function visible() {
-      const start = document.getElementById("d-start").value || "0000-01-01";
-      const end = document.getElementById("d-end").value || "9999-12-31";
+      const url = QueryParams.fromSearch();
+      const start = document.getElementById("d-start")?.value || url.start_date || "0000-01-01";
+      const end = document.getElementById("d-end")?.value || url.end_date || "9999-12-31";
       return MONTHS.filter((row) => row.month + "-01" >= start.slice(0, 7) + "-01" && row.month + "-01" <= end);
     }
 

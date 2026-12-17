@@ -12,7 +12,6 @@
   <section class="panel" id="query"></section>
   <nav class="tabs" id="tabs"></nav>
   <iframe id="view" title="指标页"></iframe>
-  <script src="query-bar.js"></script>
   <script>
     if (window !== window.top) document.querySelector('.board-back').remove();
     const pages = [
@@ -28,31 +27,32 @@
     ];
     const tabs = document.getElementById("tabs");
     const view = document.getElementById("view");
-    const query = document.getElementById("query");
     const requested = new URLSearchParams(location.search).get("tab") || pages[0][1];
-    const start = pages.some(([, src]) => src === requested) ? requested : pages[0][1];
+    const start = pages.some(([, file]) => file === requested) ? requested : pages[0][1];
     let currentPage = start;
-    function iframeSrc(src) {
-      const q = typeof MpoQueryBar !== "undefined" ? MpoQueryBar.queryStringFromFilters() : "embed=1";
-      const join = src.includes("?") ? "&" : "?";
-      return src + join + q;
+
+    function srcOf(file) {
+      const join = file.includes("?") ? "&" : "?";
+      return file + join + "embed=1";
     }
-    function openTab(src) {
-      currentPage = src;
-      view.src = iframeSrc(src);
-      query.classList.toggle("hidden", src.includes("fulfill.html"));
+
+    function openTab(file) {
+      currentPage = file;
+      view.src = srcOf(file);
     }
+
     window.refreshMpoIframe = function () {
       openTab(currentPage);
     };
-    pages.forEach(([label, src]) => {
+
+    pages.forEach(([label, file]) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.textContent = label;
-      if (src === start) btn.className = "on";
+      if (file === start) btn.className = "on";
       btn.onclick = () => {
         tabs.querySelectorAll("button").forEach((item) => item.classList.toggle("on", item === btn));
-        openTab(src);
+        openTab(file);
       };
       tabs.appendChild(btn);
     });

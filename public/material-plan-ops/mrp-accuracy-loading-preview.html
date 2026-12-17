@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>加载样式预览 · A1 骨架 / B3 蒙层</title>
+  <script src="../vendor/echarts.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px 20px 40px;
+      color: #e6ecf8;
+      font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+      background: radial-gradient(circle at 20% 0%, #14224a 0%, #0b1226 60%);
+    }
+    .intro { margin-bottom: 16px; font-size: 12px; color: #8c9ab5; line-height: 1.6; }
+    .intro strong { color: #c5d4f0; }
+    .switch {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    .switch button {
+      padding: 6px 14px;
+      font-size: 12px;
+      color: #8c9ab5;
+      cursor: pointer;
+      background: rgba(8, 14, 32, 0.45);
+      border: 1px solid rgba(140, 154, 181, 0.25);
+      border-radius: 4px;
+    }
+    .switch button.on { color: #fff; background: #2f6bff; border-color: #2f6bff; }
+    .panel {
+      margin-bottom: 16px;
+      padding: 14px 20px 16px;
+      background: rgba(18, 28, 56, 0.72);
+      border: 1px solid rgba(140, 154, 181, 0.22);
+      border-radius: 8px;
+    }
+    .tag {
+      display: inline-block;
+      margin-bottom: 8px;
+      padding: 2px 8px;
+      font-size: 11px;
+      color: #6ee7ff;
+      background: rgba(47, 107, 255, 0.15);
+      border: 1px solid rgba(110, 231, 255, 0.35);
+      border-radius: 4px;
+      letter-spacing: 0.04em;
+    }
+    h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+    .sub { margin: 0 0 10px; font-size: 12px; color: #8c9ab5; }
+
+    /* —— A1 双图骨架 + shimmer —— */
+    @keyframes mpo-shimmer {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+    .chart-slot { position: relative; overflow: hidden; border-radius: 6px; }
+    .chart-slot--trend { height: 320px; }
+    .chart-slot--bars { min-height: 200px; }
+
+    .skel {
+      position: absolute;
+      inset: 0;
+      padding: 12px 14px 16px;
+      background: linear-gradient(180deg, rgba(8, 14, 32, 0.35) 0%, rgba(12, 20, 42, 0.2) 100%);
+      pointer-events: none;
+    }
+    .skel::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        105deg,
+        transparent 0%,
+        transparent 40%,
+        rgba(110, 231, 255, 0.06) 48%,
+        rgba(47, 107, 255, 0.12) 52%,
+        transparent 60%,
+        transparent 100%
+      );
+      animation: mpo-shimmer 3s ease-in-out infinite;
+    }
+    .skel-axis-y {
+      position: absolute;
+      left: 14px;
+      top: 12px;
+      bottom: 36px;
+      width: 1px;
+      background: linear-gradient(180deg, rgba(140, 154, 181, 0.35), rgba(140, 154, 181, 0.08));
+    }
+    .skel-axis-x {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 28px;
+      height: 1px;
+      background: rgba(140, 154, 181, 0.2);
+    }
+    .skel-tick {
+      position: absolute;
+      height: 4px;
+      border-radius: 2px;
+      background: rgba(140, 154, 181, 0.12);
+    }
+  /* trend: faux line area */
+    .skel-line {
+      position: absolute;
+      left: 28px;
+      right: 20px;
+      bottom: 36px;
+      height: 240px;
+    }
+    .skel-line svg { width: 100%; height: 100%; opacity: 0.55; }
+    .skel-line path.fill { fill: url(#skelGrad); }
+    .skel-line path.stroke { fill: none; stroke: rgba(110, 231, 255, 0.35); stroke-width: 2; }
+
+  /* bars: faux bars */
+    .skel-bars {
+      position: absolute;
+      left: 28px;
+      right: 16px;
+      bottom: 36px;
+      top: 24px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .skel-bar {
+      flex: 1;
+      max-width: 48px;
+      border-radius: 4px 4px 0 0;
+      background: linear-gradient(180deg, rgba(47, 107, 255, 0.35) 0%, rgba(47, 107, 255, 0.08) 100%);
+      box-shadow: inset 0 1px 0 rgba(110, 231, 255, 0.2);
+    }
+
+    /* —— B3 旧图保留 + 蒙层 —— */
+    .chart-wrap {
+      position: relative;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .chart-wrap .echart { width: 100%; height: 320px; }
+    .chart-wrap--bars .echart { height: 200px; }
+
+    .veil {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: rgba(8, 14, 32, 0.42);
+      backdrop-filter: blur(2px);
+      -webkit-backdrop-filter: blur(2px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.28s ease;
+    }
+    .chart-wrap.is-loading .veil {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .chart-wrap.is-loading .echart {
+      filter: saturate(0.85) brightness(0.92);
+      transition: filter 0.28s ease;
+    }
+
+    @keyframes mpo-orbit {
+      to { transform: rotate(360deg); }
+    }
+    .veil-ring {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 2px solid rgba(110, 231, 255, 0.15);
+      border-top-color: #6ee7ff;
+      border-right-color: rgba(47, 107, 255, 0.85);
+      box-shadow: 0 0 20px rgba(47, 107, 255, 0.35);
+      animation: mpo-orbit 0.9s linear infinite;
+    }
+    .veil-text {
+      font-size: 12px;
+      color: #a8b8d8;
+      letter-spacing: 0.08em;
+    }
+    .veil-text em {
+      font-style: normal;
+      color: #6ee7ff;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1 style="margin:0 0 8px;font-size:18px;">准确率加载样式预览</h1>
+  <p class="intro">
+    仅演示 CSS，未接入真实页面。切换上方按钮对比：
+    <strong>A1</strong> 无数据时用骨架 + 扫光；
+    <strong>B3</strong> 保留上一帧图表，半透明蒙层 + 霓虹环（约 0.28s 淡入）。
+  </p>
+  <div class="switch" id="switch">
+    <button type="button" class="on" data-mode="a1">A1 · 双图骨架</button>
+    <button type="button" data-mode="b3">B3 · 旧图 + 蒙层</button>
+    <button type="button" data-mode="b3-run">B3 · 模拟查询 2s</button>
+  </div>
+
+  <!-- A1 block -->
+  <div id="block-a1">
+    <section class="panel">
+      <span class="tag">A1 · TREND</span>
+      <h2>物料计划准确率</h2>
+      <p class="sub">折线区骨架：假坐标轴 + 面积轮廓 + shimmer</p>
+      <div class="chart-slot chart-slot--trend">
+        <div class="skel">
+          <div class="skel-axis-y"></div>
+          <div class="skel-axis-x"></div>
+          <div class="skel-tick" style="left:14px;top:52px;width:28px;"></div>
+          <div class="skel-tick" style="left:14px;top:112px;width:22px;"></div>
+          <div class="skel-tick" style="left:14px;top:172px;width:26px;"></div>
+          <div class="skel-tick" style="left:14px;top:232px;width:20px;"></div>
+          <div class="skel-line">
+            <svg viewBox="0 0 400 240" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="skelGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="rgba(47,107,255,0.25)" />
+                  <stop offset="100%" stop-color="rgba(47,107,255,0)" />
+                </linearGradient>
+              </defs>
+              <path class="fill" d="M0,200 L40,160 L90,175 L140,120 L190,130 L240,80 L290,95 L340,60 L400,72 L400,240 L0,240 Z" />
+              <path class="stroke" d="M0,200 L40,160 L90,175 L140,120 L190,130 L240,80 L290,95 L340,60 L400,72" />
+            </svg>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="panel">
+      <span class="tag">A1 · BARS</span>
+      <h2>LV2 · 品类准确率</h2>
+      <p class="sub">柱图骨架：不定高柱条 + 同一套扫光</p>
+      <div class="chart-slot chart-slot--bars">
+        <div class="skel">
+          <div class="skel-axis-y"></div>
+          <div class="skel-axis-x"></div>
+          <div class="skel-bars">
+            <div class="skel-bar" style="height:62%"></div>
+            <div class="skel-bar" style="height:88%"></div>
+            <div class="skel-bar" style="height:45%"></div>
+            <div class="skel-bar" style="height:72%"></div>
+            <div class="skel-bar" style="height:38%"></div>
+            <div class="skel-bar" style="height:55%"></div>
+            <div class="skel-bar" style="height:68%"></div>
+            <div class="skel-bar" style="height:42%"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- B3 block -->
+  <div id="block-b3" class="hidden">
+    <section class="panel">
+      <span class="tag">B3 · TREND</span>
+      <h2>物料计划准确率</h2>
+      <p class="sub">下层为示意 ECharts；loading 时蒙层淡入，图略降饱和</p>
+      <div class="chart-wrap" id="wrap-trend">
+        <div class="echart" id="demo-trend"></div>
+        <div class="veil" aria-hidden="true">
+          <div class="veil-ring"></div>
+          <div class="veil-text"><em>SYNC</em> · 更新图表</div>
+        </div>
+      </div>
+    </section>
+    <section class="panel">
+      <span class="tag">B3 · BARS</span>
+      <h2>LV2 · 品类准确率</h2>
+      <div class="chart-wrap chart-wrap--bars" id="wrap-bars">
+        <div class="echart" id="demo-bars"></div>
+        <div class="veil" aria-hidden="true">
+          <div class="veil-ring"></div>
+          <div class="veil-text"><em>SYNC</em> · 更新图表</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const blockA1 = document.getElementById("block-a1");
+      const blockB3 = document.getElementById("block-b3");
+      const wrapTrend = document.getElementById("wrap-trend");
+      const wrapBars = document.getElementById("wrap-bars");
+      let chartsReady = false;
+      let demoTimer = null;
+
+      function initCharts() {
+        if (chartsReady || typeof echarts === "undefined") return;
+        const trend = echarts.init(document.getElementById("demo-trend"));
+        trend.setOption({
+          grid: { left: 48, right: 24, top: 24, bottom: 32 },
+          xAxis: { type: "category", data: ["W1", "W2", "W3", "W4", "W5", "W6"], axisLine: { lineStyle: { color: "#4a5568" } }, axisLabel: { color: "#8c9ab5" } },
+          yAxis: { type: "value", axisLabel: { color: "#8c9ab5", formatter: "{value}%" }, splitLine: { lineStyle: { color: "rgba(140,154,181,0.12)" } } },
+          series: [{
+            type: "line",
+            smooth: true,
+            data: [82, 86, 84, 91, 88, 93],
+            lineStyle: { color: "#6ee7ff", width: 2 },
+            areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: "rgba(47,107,255,0.35)" }, { offset: 1, color: "rgba(47,107,255,0)" }]) },
+            symbol: "circle",
+            symbolSize: 6,
+            itemStyle: { color: "#2f6bff" }
+          }]
+        });
+        const bars = echarts.init(document.getElementById("demo-bars"));
+        bars.setOption({
+          grid: { left: 48, right: 16, top: 16, bottom: 28 },
+          xAxis: { type: "category", data: ["结构件", "镜头", "PCB", "一级料", "连接器", "辅料"], axisLabel: { color: "#8c9ab5", fontSize: 11 } },
+          yAxis: { type: "value", max: 100, axisLabel: { color: "#8c9ab5", formatter: "{value}%" }, splitLine: { lineStyle: { color: "rgba(140,154,181,0.12)" } } },
+          series: [{
+            type: "bar",
+            data: [92, 88, 76, 85, 71, 94],
+            barWidth: "52%",
+            itemStyle: {
+              borderRadius: [4, 4, 0, 0],
+              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: "#4d8bff" }, { offset: 1, color: "rgba(47,107,255,0.35)" }])
+            }
+          }]
+        });
+        chartsReady = true;
+        window.addEventListener("resize", () => { trend.resize(); bars.resize(); });
+      }
+
+      function setLoading(on) {
+        wrapTrend.classList.toggle("is-loading", on);
+        wrapBars.classList.toggle("is-loading", on);
+      }
+
+      document.getElementById("switch").addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-mode]");
+        if (!btn) return;
+        document.querySelectorAll("#switch button").forEach((b) => b.classList.toggle("on", b === btn));
+        clearTimeout(demoTimer);
+        const mode = btn.dataset.mode;
+        if (mode === "a1") {
+          blockA1.classList.remove("hidden");
+          blockB3.classList.add("hidden");
+          setLoading(false);
+          return;
+        }
+        blockA1.classList.add("hidden");
+        blockB3.classList.remove("hidden");
+        initCharts();
+        if (mode === "b3") {
+          setLoading(false);
+          return;
+        }
+        setLoading(true);
+        demoTimer = setTimeout(() => {
+          setLoading(false);
+          const t = echarts.getInstanceByDom(document.getElementById("demo-trend"));
+          const b = echarts.getInstanceByDom(document.getElementById("demo-bars"));
+          if (t) t.setOption({ series: [{ data: [80, 87, 86, 90, 89, 94] }] });
+          if (b) b.setOption({ series: [{ data: [90, 86, 78, 87, 74, 96] }] });
+        }, 2000);
+      });
+    })();
+  </script>
+</body>
+</html>

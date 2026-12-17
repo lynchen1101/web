@@ -1,0 +1,414 @@
+.mpo-mrp-accuracy.embed h1,
+.mpo-mrp-accuracy.embed .hint {
+  display: none;
+}
+
+.mpo-mrp-accuracy {
+  box-sizing: border-box;
+  margin: 0;
+  min-height: 100vh;
+  padding: 16px 20px 32px;
+  color: #e6ecf8;
+  font-family: 'Microsoft YaHei', 'Segoe UI', sans-serif;
+  background: radial-gradient(circle at 20% 0%, #14224a 0%, #0b1226 60%);
+}
+
+.mpo-mrp-accuracy *,
+.mpo-mrp-accuracy *::before,
+.mpo-mrp-accuracy *::after {
+  box-sizing: border-box;
+}
+
+.mpo-mrp-accuracy h1 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.mpo-mrp-accuracy .hint {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: #8c9ab5;
+}
+
+.mpo-mrp-accuracy .panel {
+  margin-bottom: 16px;
+  padding: 14px 20px 16px;
+  background: rgba(18, 28, 56, 0.72);
+  border: 1px solid rgba(140, 154, 181, 0.22);
+  border-radius: 8px;
+}
+
+.mpo-mrp-accuracy .filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.mpo-mrp-accuracy label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: #8c9ab5;
+}
+
+.mpo-mrp-accuracy .date-field {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 168px;
+  height: 32px;
+  color-scheme: dark;
+  background: rgba(8, 14, 32, 0.45);
+  border: 1px solid rgba(140, 154, 181, 0.25);
+  border-radius: 4px;
+}
+
+.mpo-mrp-accuracy .date-field input[type='date'] {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px 0 10px;
+  border: 0;
+  background: transparent;
+  color: #e6ecf8;
+  font-size: 12px;
+}
+
+.mpo-mrp-accuracy .date-field input[type='date']::-webkit-datetime-edit,
+.mpo-mrp-accuracy .date-field input[type='date']::-webkit-datetime-edit-fields-wrapper {
+  color: #e6ecf8;
+}
+
+.mpo-mrp-accuracy .box,
+.mpo-mrp-accuracy .sel {
+  min-width: 160px;
+  height: 32px;
+  padding: 0 10px;
+  line-height: 32px;
+  color: #e6ecf8;
+  background: rgba(8, 14, 32, 0.45);
+  border: 1px solid rgba(140, 154, 181, 0.25);
+  border-radius: 4px;
+}
+
+.mpo-mrp-accuracy .sel {
+  cursor: pointer;
+}
+
+.mpo-mrp-accuracy .btn-refresh {
+  height: 32px;
+  padding: 0 16px;
+  color: #fff;
+  cursor: pointer;
+  background: #2f6bff;
+  border: 0;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.mpo-mrp-accuracy .btn-refresh:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.mpo-mrp-accuracy .topbar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+}
+
+.mpo-mrp-accuracy .lead-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: #e6ecf8;
+}
+
+.mpo-mrp-accuracy .center {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-self: center;
+  gap: 10px;
+}
+
+.mpo-mrp-accuracy .status {
+  color: #22c55e;
+  font-size: 14px;
+}
+
+.mpo-mrp-accuracy .value {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.mpo-mrp-accuracy .topbar .meta {
+  justify-self: end;
+  text-align: right;
+}
+
+.mpo-mrp-accuracy .top,
+.mpo-mrp-accuracy .top-item,
+.mpo-mrp-accuracy .chart-head {
+  display: flex;
+  align-items: center;
+}
+
+.mpo-mrp-accuracy .meta,
+.mpo-mrp-accuracy .top-label,
+.mpo-mrp-accuracy .sub {
+  font-size: 12px;
+  color: #8c9ab5;
+}
+
+.mpo-mrp-accuracy .top {
+  gap: 24px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(140, 154, 181, 0.12);
+  flex-wrap: wrap;
+}
+
+.mpo-mrp-accuracy .top-list {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: space-around;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mpo-mrp-accuracy .top-item {
+  gap: 8px;
+  font-size: 13px;
+}
+
+.mpo-mrp-accuracy .top-item b {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.mpo-mrp-accuracy .chart-head {
+  justify-content: space-between;
+  margin-bottom: 8px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mpo-mrp-accuracy h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.mpo-mrp-accuracy .dims button {
+  margin-left: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: #8c9ab5;
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid rgba(140, 154, 181, 0.25);
+  border-radius: 4px;
+}
+
+.mpo-mrp-accuracy .dims button.on {
+  color: #fff;
+  background: #2f6bff;
+  border-color: #2f6bff;
+}
+
+@keyframes mpo-accuracy-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes mpo-accuracy-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.mpo-mrp-accuracy .chart-wrap {
+  position: relative;
+  overflow: visible;
+  border-radius: 6px;
+}
+
+.mpo-mrp-accuracy .chart-skel,
+.mpo-mrp-accuracy .chart-veil {
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.mpo-mrp-accuracy .chart-wrap--trend {
+  height: 320px;
+}
+
+.mpo-mrp-accuracy .chart-wrap--bars {
+  min-height: 180px;
+}
+
+.mpo-mrp-accuracy .mpo-trend-chart {
+  width: 100%;
+  height: 320px;
+}
+
+.mpo-mrp-accuracy .mpo-bars-chart {
+  width: 100%;
+  min-height: 180px;
+}
+
+.mpo-mrp-accuracy .chart-skel {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 12px 14px 16px;
+  background: linear-gradient(180deg, rgba(8, 14, 32, 0.35) 0%, rgba(12, 20, 42, 0.2) 100%);
+  opacity: 0;
+  pointer-events: none !important;
+  transition: opacity 0.25s ease;
+}
+
+.mpo-mrp-accuracy .chart-wrap.is-skeleton .chart-skel {
+  opacity: 1;
+}
+
+.mpo-mrp-accuracy .chart-skel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    transparent 40%,
+    rgba(110, 231, 255, 0.05) 48%,
+    rgba(47, 107, 255, 0.1) 52%,
+    transparent 60%,
+    transparent 100%
+  );
+  animation: mpo-accuracy-shimmer 3s ease-in-out infinite;
+}
+
+.mpo-mrp-accuracy .chart-skel-axis-y {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  bottom: 36px;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(140, 154, 181, 0.35), rgba(140, 154, 181, 0.08));
+}
+
+.mpo-mrp-accuracy .chart-skel-axis-x {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 28px;
+  height: 1px;
+  background: rgba(140, 154, 181, 0.2);
+}
+
+.mpo-mrp-accuracy .chart-skel-tick {
+  position: absolute;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(140, 154, 181, 0.12);
+}
+
+.mpo-mrp-accuracy .chart-skel-line {
+  position: absolute;
+  left: 28px;
+  right: 20px;
+  bottom: 36px;
+  height: 240px;
+}
+
+.mpo-mrp-accuracy .chart-skel-line svg {
+  width: 100%;
+  height: 100%;
+  opacity: 0.55;
+}
+
+.mpo-mrp-accuracy .chart-skel-line path.fill {
+  fill: url(#mrpSkelGrad);
+}
+
+.mpo-mrp-accuracy .chart-skel-line path.stroke {
+  fill: none;
+  stroke: rgba(110, 231, 255, 0.35);
+  stroke-width: 2;
+}
+
+.mpo-mrp-accuracy .chart-skel-hbars {
+  position: absolute;
+  left: 28px;
+  right: 20px;
+  top: 20px;
+  bottom: 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 10px;
+}
+
+.mpo-mrp-accuracy .chart-skel-hbar {
+  height: 12px;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(90deg, rgba(47, 107, 255, 0.08) 0%, rgba(240, 160, 48, 0.28) 100%);
+  box-shadow: inset 0 1px 0 rgba(110, 231, 255, 0.12);
+}
+
+.mpo-mrp-accuracy .chart-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(8, 14, 32, 0.42);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.42s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mpo-mrp-accuracy .chart-wrap.is-refresh .chart-veil {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mpo-mrp-accuracy .head-panel-inner .value {
+  transition: color 0.35s ease, opacity 0.35s ease;
+}
+
+.mpo-mrp-accuracy .chart-veil-ring {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid rgba(110, 231, 255, 0.15);
+  border-top-color: #6ee7ff;
+  border-right-color: rgba(47, 107, 255, 0.85);
+  box-shadow: 0 0 20px rgba(47, 107, 255, 0.35);
+  animation: mpo-accuracy-orbit 0.9s linear infinite;
+}
+
+.mpo-mrp-accuracy .chart-veil-text {
+  font-size: 12px;
+  color: #a8b8d8;
+  letter-spacing: 0.08em;
+}
+
+.mpo-mrp-accuracy .chart-veil-text em {
+  font-style: normal;
+  color: #6ee7ff;
+}

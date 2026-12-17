@@ -135,7 +135,15 @@ async function load() {
 
 function openReportBoard(report: ReportSummary) {
   const href = boardHref(report)
-  if (href) window.location.href = href
+  if (!href) return
+  const url = new URL(href, location.origin)
+  url.searchParams.set('from', 'reports')
+  const path = url.pathname + url.search + url.hash
+  if (url.pathname.startsWith('/material-plan/')) {
+    void router.push(path)
+    return
+  }
+  window.location.href = path
 }
 
 function openCreate() {

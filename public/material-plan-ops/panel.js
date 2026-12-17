@@ -59,11 +59,22 @@
       grid: {
         left: horizontal ? (chart.hideCategoryAxis ? 8 : chart.axisCounts ? 220 : 168) : 12,
         right: horizontal ? 56 : 24,
-        top: series.length > 1 ? 36 : 24,
+        top: series.length > 1 ? (chart.legendScroll || series.length > 12 ? 52 : 36) : 24,
         bottom: 8,
         containLabel: !chart.hideCategoryAxis
       },
-      legend: series.length > 1 ? { top: 0, right: 0, textStyle: { color: "#64748b" } } : undefined,
+      legend:
+        series.length > 1
+          ? {
+              type: (chart.legendScroll || series.length > 12) ? "scroll" : "plain",
+              top: 0,
+              left: "center",
+              width: "92%",
+              textStyle: { color: "#8c9ab5", fontSize: 11 },
+              pageIconColor: "#8c9ab5",
+              pageTextStyle: { color: "#8c9ab5" }
+            }
+          : undefined,
       tooltip: hasCount
         ? {
             trigger: "axis",
@@ -134,7 +145,9 @@
             index +
             '"></div></div></div>'
           : block.chart
-            ? '<div class="chart" id="chart-' + index + '"></div>'
+            ? block.chart.scrollable
+              ? '<div class="chart-scroll"><div class="chart" id="chart-' + index + '"></div></div>'
+              : '<div class="chart" id="chart-' + index + '"></div>'
             : "") +
         (block.rows || []).map((row) =>
           '<div class="rank"><span>' + row.name + "</span><span>" + row.count + '</span><span><i style="width:' +
@@ -150,9 +163,20 @@
     blocks(spec).forEach((block, index) => {
       if (!block.chart) return;
       const el = document.getElementById("chart-" + index);
-      const n = block.chart.categories?.length || 0;
-      if (block.chart.rowHeight && n) el.style.height = Math.max(280, n * block.chart.rowHeight + 40) + "px";
-      echarts.init(el).setOption(chartOption(block.chart));
+      const ch = block.chart;
+      const n = ch.categories?.length || 0;
+      if (ch.scrollable && ch.horizontal && n) {
+        const visible = ch.visibleRows || 11;
+        const rh = ch.rowHeight || 32;
+        const wrap = el.parentElement;
+        if (wrap) wrap.style.maxHeight = visible * rh + 28 + "px";
+        el.style.height = n * rh + 24 + "px";
+      } else if (ch.rowHeight && n) {
+        el.style.height = Math.max(280, n * ch.rowHeight + 40) + "px";
+      } else if (ch.legendScroll && (ch.series?.length || 0) > 8) {
+        el.style.height = "360px";
+      }
+      echarts.init(el).setOption(chartOption(ch));
     });
   }
 

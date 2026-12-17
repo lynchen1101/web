@@ -657,6 +657,190 @@ export function mockApiPlugin(): Plugin {
   }
 }
 
+/** 与 seed-mrp-pr-release-rate / jit 灌数一致：组织编码为 `1`、`2`，非 CN01 */
+const MPO_ORG_CODES = ['1', '2']
+
+/** 与 scripts/seed-mrp-jit-ok-rate.mjs 一致 */
+const MRP_JIT_PERIODS = [
+  { code: 'w-20261207', start: '2026-12-07', days: 62 },
+  { code: 'w-20260114', start: '2026-01-14', days: 48 },
+  { code: 'w-20260211', start: '2026-02-11', days: 52 },
+] as const
+
+function addDaysYmd(ymd: string, days: number) {
+  const d = new Date(`${ymd}T12:00:00`)
+  d.setDate(d.getDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+function mrpJitOkPeriodAuxRows() {
+  return MRP_JIT_PERIODS.map((p) => ({
+    planning_period_code: p.code,
+    start_date: p.start,
+    end_date: addDaysYmd(p.start, p.days - 1),
+  }))
+}
+
+function mrpJitOkMockRows() {
+  const lv1 = ['一级料（电脑）', 'PCB', '镜头模组', '结构件'] as const
+  const targetRate: Record<string, number> = {
+    '一级料（电脑）': 0.2318,
+    PCB: 0.8392,
+    镜头模组: 2.1683,
+    结构件: 6.937,
+  }
+  const rows: Record<string, unknown>[] = []
+  MRP_JIT_PERIODS.forEach((period) => {
+    MPO_ORG_CODES.forEach((organization_code, oi) => {
+      ;(['DUN-WEEK', 'DUN-DAY', 'DUN-TIME'] as const).forEach((figure_code, fi) => {
+        lv1.forEach((material_category_lv1, ci) => {
+          const rateScale = oi === 0 ? 1 : 0.9
+          for (let day = 0; day < period.days; day += 4) {
+            const ymd = addDaysYmd(period.start, day)
+            const bucket_from_date =
+              figure_code === 'DUN-TIME' ? `${ymd} ${String(8 + (day % 3) * 4).padStart(2, '0')}:00:00` : ymd
+            const plan = 100
+            const wave = 0.88 + 0.12 * Math.sin(day / 5 + ci + fi + period.start.length)
+            const actual = Math.max(
+              1,
+              Math.round(plan * (targetRate[material_category_lv1] ?? 1) * rateScale * wave),
+            )
+            const base = {
+              planning_period_code: period.code,
+              organization_code,
+              material_category_lv1,
+              material_category_lv2: material_category_lv1,
+              bucket_from_date,
+              figure_code,
+            }
+            rows.push({ ...base, bucket_qty: actual, source_code: figure_code })
+            rows.push({ ...base, bucket_qty: plan, source_code: 'MRP_PLAN' })
+          }
+        })
+      })
+    })
+  })
+  return rows
+}
+
+function dunWeekFromYmd(ymd: string) {
+  return `DUN-W${ymd.replace(/-/g, '')}`
+}
+
+function weekPeriodFromYmd(ymd: string) {
+  return `W-${ymd.replace(/-/g, '')}`
+}
+
+/** 波动率 / 满足率：期次编码须以 8 位日期结尾 */
+function mpoPlanPeriodBatch() {
+  return [
+    { code: dunWeekFromYmd('2026-10-06'), start: '2026-10-06' },
+    { code: dunWeekFromYmd('2026-10-13'), start: '2026-10-13' },
+    { code: dunWeekFromYmd('2026-11-04'), start: '2026-11-04' },
+    { code: dunWeekFromYmd('2026-11-11'), start: '2026-11-11' },
+    { code: dunWeekFromYmd('2026-11-18'), start: '2026-11-18' },
+    { code: dunWeekFromYmd('2026-12-02'), start: '2026-12-02' },
+    { code: dunWeekFromYmd('2026-12-09'), start: '2026-12-09' },
+  ]
+}
+
+function mpoWaveMockRows(trend: number[]) {
+  const materials = ['YC-MAT-001', 'YC-MAT-002', 'YC-MAT-003']
+  const rows: Record<string, unknown>[] = []
+  mpoPlanPeriodBatch().forEach((p, pi) => {
+    const v = trend[pi % trend.length]
+    const winStart =
+      p.start >= '2026-11-30' ? '2026-11-30' : p.start >= '2026-11-02' ? '2026-11-02' : '2026-09-28'
+    materials.forEach((material, j) => {
+      rows.push(
+        {
+          planning_period_code: p.code,
+          organization_code: MPO_ORG_CODES[j % MPO_ORG_CODES.length],
+          material,
+          material_category_lv1: '结构件',
+          material_category_lv2: 'L2',
+          material_category_lv3: 'L3',
+          week_start: winStart,
+          bucket_qty: 3200 + v * 20 + j * 250,
+          source_code: 'RECEIVE',
+          planner_code: 'plan.a',
+        },
+        {
+          planning_period_code: p.code,
+          organization_code: MPO_ORG_CODES[j % MPO_ORG_CODES.length],
+          material,
+          material_category_lv1: '结构件',
+          material_category_lv2: 'L2',
+          material_category_lv3: 'L3',
+          week_start: p.start,
+          bucket_qty: 2900 + v * 18 + j * 200,
+          source_code: 'MRP_ADJ',
+          planner_code: 'plan.a',
+        },
+      )
+    })
+  })
+  return rows
+}
+
+function mpoFulfillMockRows(trend: number[]) {
+  const materials = ['YC-FUL-001', 'YC-FUL-002']
+  const rows: Record<string, unknown>[] = []
+  mpoPlanPeriodBatch().forEach((p, pi) => {
+    const v = trend[pi % trend.length]
+    const winStart =
+      p.start >= '2026-11-30' ? '2026-11-30' : p.start >= '2026-11-02' ? '2026-11-02' : '2026-09-28'
+    materials.forEach((material, j) => {
+      const qtyBase = 3200 + v * 25 + j * 400
+      rows.push(
+        {
+          planning_period_code: p.code,
+          organization_code: MPO_ORG_CODES[j % MPO_ORG_CODES.length],
+          material,
+          material_category_lv1: '结构件',
+          material_category_lv2: 'L2',
+          material_category_lv3: ['结构件', '镜头模组', 'PCB', '一级料（电脑）'][j % 4],
+          week_start: winStart,
+          org_bucket_qty: qtyBase,
+          source_code: 'RECEIVE',
+        },
+        {
+          planning_period_code: p.code,
+          organization_code: MPO_ORG_CODES[j % MPO_ORG_CODES.length],
+          material,
+          material_category_lv1: '结构件',
+          material_category_lv2: 'L2',
+          material_category_lv3: ['结构件', '镜头模组', 'PCB', '一级料（电脑）'][j % 4],
+          week_start: p.start,
+          org_bucket_qty: qtyBase - 200,
+          source_code: 'MRP_ADJ',
+        },
+        {
+          planning_period_code: p.code,
+          organization_code: MPO_ORG_CODES[j % MPO_ORG_CODES.length],
+          material,
+          material_category_lv1: '结构件',
+          material_category_lv2: 'L2',
+          material_category_lv3: ['结构件', '镜头模组', 'PCB', '一级料（电脑）'][j % 4],
+          week_start: p.start,
+          org_bucket_qty: 1800 + v * 10,
+          source_code: 'RECEIVE',
+        },
+      )
+    })
+  })
+  return rows
+}
+
+/** 物料计划辅助数据集（组织列表、期次元数据等） */
+function mpoAuxRows(id: number): Record<string, unknown>[] | null {
+  if (id === 195) return mrpJitOkPeriodAuxRows()
+  if ([196, 204, 239, 249].includes(id)) {
+    return MPO_ORG_CODES.map((organization_code) => ({ organization_code }))
+  }
+  return null
+}
+
 // 看板的数据集编号由各模块的 data-config.js 指定，仅供本地演示。
 function boardRows(id: number) {
   const trend = [86, 90, 88, 91, 93, 92, 95, 96]
@@ -727,23 +911,217 @@ function boardRows(id: number) {
     return [{ grain:'month_stat', bucket_key, metric_num, metric_num2:1 },
       { grain:'table_row', bucket_key, metric_num, metric_text:'计划员 A' }]
   })
-  if (id === 12) return trend.map((metric_num,i) => ({
-    grain:'table_row', series_key:`物料 ${i+1}`, metric_num, metric_num2:5400+i*100,
-  }))
-  if ([7,8,9,11].includes(id)) {
-    const people = ['计划员 A','计划员 B','计划员 C']
-    return [
-      ...trend.flatMap((v,i) => {
-        const point = { bucket_key:`W${41+i}`, metric_num:id === 11 ? 100-v : v, metric_num2:500, sort_no:i }
-        return [{ ...point, grain:'line_point', series_key:'LV2' },
-          ...people.map((series_key,j) => ({ ...point, grain:'multi_point', series_key, metric_num:point.metric_num+j-1 }))]
-      }),
-      ...people.flatMap((name,i) => ['top','bar_h_point'].map(grain => ({
-        grain, series_key:id === 8 ? 'LV2' : name, bucket_key:name, metric_num:96-i*3, sort_no:i,
-      }))),
-    ]
+  if (id === 12) return mpoFulfillMockRows(trend)
+  if (id === 14) {
+    return Array.from({ length: 24 }, (_, i) => ({
+      invoice_id: `MR${1000 + i}`,
+      status: '开放',
+      organization_code: MPO_ORG_CODES[i % MPO_ORG_CODES.length],
+      material: `MAT-${300 + i}`,
+      suggested_planned_quantity: 8 + (i % 12),
+      ctp_request_date: `2026-${String((i % 3) + 10).padStart(2, '0')}-${String((i % 20) + 1).padStart(2, '0')}`,
+    }))
   }
+  if (id === 6) return mrpJitOkMockRows()
+  if (id === 13) {
+    const rows: Record<string, unknown>[] = []
+    const period = dunWeekFromYmd('2026-12-01')
+    trend.forEach((v, i) => {
+      const bucket_from_date = `2026-11-${String(10 + i).padStart(2, '0')}`
+      const lv1 = ['结构件', '镜头模组', 'PCB', '一级料（电脑）'][i % 4]
+      ;(
+        [
+          ['RECEIVE', 62 + v],
+          ['SYS_FIG_SUPPLIER_COMMIT_QTY', 78 + v],
+          ['SYS_FIG_MATERIAL_CALL_QTY', 72 + v],
+        ] as const
+      ).forEach(([source_code, bucket_qty]) => {
+        rows.push({
+          planning_period_code: period,
+          organization_code: MPO_ORG_CODES[i % MPO_ORG_CODES.length],
+          material: `YC-CMT-${100 + i}`,
+          material_category_lv1: lv1,
+          material_category_lv2: `${lv1}-L2`,
+          material_category_lv3: lv1,
+          bucket_from_date,
+          bucket_qty,
+          figure_code: 'DUN-WEEK',
+          source_code,
+        })
+      })
+    })
+    return rows
+  }
+  if (id === 7) {
+    const weeks = ['2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14']
+    return weeks.flatMap((ymd, i) => {
+      const v = trend[i % trend.length]
+      const planning_period_code = weekPeriodFromYmd(ymd)
+      return MPO_ORG_CODES.flatMap((organization_code, j) => [
+        {
+          planning_period_code,
+          organization_code,
+          planner_code: `demo.planner${String((j + 1) * 6 + (i % 3)).padStart(2, '0')}`,
+          total_pr_cnt: 160 + i * 4 + j * 12,
+          release_pr_cnt: 90 + v - j * 3,
+        },
+      ])
+    })
+  }
+  if (id === 8) {
+    return MPO_ORG_CODES.flatMap((organization_code, oi) =>
+      trend.flatMap((v, i) => {
+        const period_code = `W-202612${String(10 + i).padStart(2, '0')}`
+        const scale = 1 - oi * 0.08
+        const total_cnt = Math.round((16500 + i * 20) * scale)
+        const direct_cnt = Math.round(total_cnt * (v / 100))
+        return [
+          {
+            grain: 'lv1',
+            period_code,
+            organization_code,
+            dim_key: 'all',
+            dim_label: '全部',
+            total_cnt,
+            direct_cnt,
+          },
+          ...['结构件', '镜头模组', 'PCB'].map((dim, j) => ({
+            grain: 'lv2',
+            period_code,
+            organization_code,
+            dim_key: dim,
+            dim_label: dim,
+            total_cnt: Math.round(total_cnt / 3),
+            direct_cnt: Math.max(0, Math.round(direct_cnt / 3) - j * 15),
+          })),
+          ...['1·结构件', '2·镜头模组', '3·PCB'].map((dim, j) => ({
+            grain: 'lv3',
+            period_code,
+            organization_code,
+            dim_key: dim,
+            dim_label: dim,
+            total_cnt: Math.round(total_cnt / 4),
+            direct_cnt: Math.max(0, Math.round(direct_cnt / 4) - j * 20),
+          })),
+        ]
+      }),
+    )
+  }
+  if (id === 9) {
+    const rows: Record<string, unknown>[] = []
+    trend.forEach((v, i) => {
+      const weekYmd = `2026-11-${String(4 + i * 7).padStart(2, '0')}`
+      const dayYmd = `2026-12-${String(1 + i).padStart(2, '0')}`
+      ;(['DUN-WEEK', 'DUN-DAY'] as const).forEach((figure_code) => {
+        const isWeek = figure_code === 'DUN-WEEK'
+        rows.push({
+          figure_code,
+          jit_period_code: isWeek ? dunWeekFromYmd(weekYmd) : dunWeekFromYmd(dayYmd),
+          organization_code: MPO_ORG_CODES[i % MPO_ORG_CODES.length],
+          equal_mrp_total: (isWeek ? 60 : 42) + v + i * 2,
+          no_equal_mrp_total: Math.max(8, (isWeek ? 36 : 52) - Math.floor(v / 8)),
+        })
+      })
+    })
+    return rows
+  }
+  if (id === 11) return mpoWaveMockRows(trend)
   return []
+}
+
+/** 预测 mock：全部组织时合并各组织的 lv1 期次汇总，避免前端重复计数 */
+function aggregateForecastMockLv1(rows: Record<string, unknown>[]) {
+  const lv1ByPeriod = new Map<string, Record<string, unknown>>()
+  const rest: Record<string, unknown>[] = []
+  rows.forEach((r) => {
+    if (r.grain === 'lv1') {
+      const period = String(r.period_code || '')
+      const cur = lv1ByPeriod.get(period)
+      if (!cur) {
+        lv1ByPeriod.set(period, { ...r, organization_code: '' })
+        return
+      }
+      cur.total_cnt = (Number(cur.total_cnt) || 0) + (Number(r.total_cnt) || 0)
+      cur.direct_cnt = (Number(cur.direct_cnt) || 0) + (Number(r.direct_cnt) || 0)
+      return
+    }
+    rest.push(r)
+  })
+  if (!lv1ByPeriod.size) return rows
+  const firstOrg = String(rows[0]?.organization_code || MPO_ORG_CODES[0] || '')
+  const lv2lv3 = rest.filter((r) => String(r.organization_code || '') === firstOrg)
+  return [...lv1ByPeriod.values(), ...lv2lv3]
+}
+
+function periodCodeToYmd(code: string): string | null {
+  const m = String(code || '').match(/(\d{8})$/)
+  if (!m) return null
+  const s = m[1]
+  return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`
+}
+
+/** 本地 mock：按 run body 过滤，使查询/组织/维度切换有可见变化 */
+function applyMpoRunBodyFilter(id: number, rows: Record<string, unknown>[], body: Record<string, string> | null) {
+  if (!body || !rows.length) return rows
+  const start = body.start_date || ''
+  const end = body.end_date || ''
+  const org = body.organization_code || ''
+  const figure = body.figure_code || ''
+  const period = body.planning_period_code || ''
+
+  const filtered = rows.filter((r) => {
+    if (org) {
+      const rowOrg = String(r.organization_code ?? '').trim()
+      if (rowOrg !== org) return false
+    }
+    if (figure && String(r.figure_code || '').trim() && String(r.figure_code) !== figure) return false
+    if (period && String(r.planning_period_code || '').trim()) {
+      const rp = String(r.planning_period_code).trim().toLowerCase()
+      const bp = period.trim().toLowerCase()
+      if (rp !== bp) return false
+    }
+
+    const day = String(r.bucket_from_date || r.week_start || r.ctp_request_date || '').slice(0, 10)
+    if (start && day && day < start) return false
+    if (end && day && day > end) return false
+
+    if (id === 7 && (start || end)) {
+      const ps = periodCodeToYmd(String(r.planning_period_code || ''))
+      if (ps) {
+        if (start && ps < start) return false
+        if (end && ps > end) return false
+      }
+    }
+
+    if (id === 9 && (start || end)) {
+      const ps = periodCodeToYmd(String(r.jit_period_code || ''))
+      if (ps) {
+        if (start && ps < start) return false
+        if (end && ps > end) return false
+      }
+    }
+
+    if (id === 8 && (start || end)) {
+      const ps = periodCodeToYmd(String(r.period_code || '').replace(/^W-/, 'DUN-W'))
+      if (!ps) {
+        const m = String(r.period_code || '').match(/(\d{8})/)
+        if (m) {
+          const s = m[1]
+          const d = `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`
+          if (start && d < start) return false
+          if (end && d > end) return false
+        }
+      } else {
+        if (start && ps < start) return false
+        if (end && ps > end) return false
+      }
+    }
+
+    return true
+  })
+
+  if (id === 8 && !org) return aggregateForecastMockLv1(filtered)
+  return filtered
 }
 
 function handle(
@@ -882,8 +1260,13 @@ function handle(
   const run = matchPath(path, '/api/datasets/:id/run')
   if (run && method === 'POST') {
     const id = Number(run.id)
+    const aux = mpoAuxRows(id)
+    if (aux) {
+      const rows = applyMpoRunBodyFilter(id, aux, body as Record<string, string>)
+      return sendJson(res, 200, { rows, columns: Object.keys(rows[0] ?? {}), truncated: false })
+    }
     if ((id >= 6 && id <= 14) || (id >= 148 && id <= 152)) {
-      const rows = boardRows(id)
+      const rows = applyMpoRunBodyFilter(id, boardRows(id), body as Record<string, string>)
       return sendJson(res, 200, { rows, columns: Object.keys(rows[0] ?? {}), truncated: false })
     }
     const dataset = state.listDatasets().find((item) => item.id === Number(run.id))
