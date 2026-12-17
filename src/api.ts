@@ -1,5 +1,14 @@
 import type { Category, Dataset, Datasource, PreviewResult, QueryResult, ReportDetail, ReportSummary, Template } from './types'
 
+function readBody(text: string): { message?: string } | null {
+  if (!text) return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    return { message: text }
+  }
+}
+
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...options,
@@ -12,7 +21,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
     return undefined as T
   }
   const text = await response.text()
-  const body = text ? JSON.parse(text) : null
+  const body = readBody(text)
   if (!response.ok) {
     throw new Error(body?.message || response.statusText || '请求失败')
   }
