@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import ChartPanel from '../components/ChartPanel.vue'
 import GridView from '../components/GridView.vue'
 import { api, downloadReport } from '../api'
-import UserMenu from '../components/UserMenu.vue'
 import { normalizeLayout, normalizeTemplate, type ReportParam, type Template } from '../grid'
 import type { ChartView } from '../types'
 
@@ -91,7 +90,6 @@ onMounted(() => load(true))
         <button type="button" class="quiet" @click="printPage">打印</button>
         <button type="button" class="quiet" @click="exportFile('pdf')">导出 PDF</button>
         <button class="primary" type="button" @click="exportFile('excel')">导出 Excel</button>
-        <UserMenu />
       </div>
     </Teleport>
     <p v-if="error" class="banner">{{ error }}</p>
