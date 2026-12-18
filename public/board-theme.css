@@ -11,7 +11,7 @@ html body:has(> #view) {
   height:100dvh;
 }
 body > #view { flex:1; min-height:350px; display:block; }
-html.embed body { padding:0 0 24px; }
+html.embed body:not(:has(#app)) { padding:0 0 24px; }
 body .board-back { background:white; color:#3568ef; width:32px; height:32px; border:1px solid #e7ebf2; box-shadow:none; }
 body h1 { font-size:21px; line-height:1.4; font-weight:700; }
 body .subhead { color:#657489; font-size:13px; margin:0 0 16px; }

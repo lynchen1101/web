@@ -3,10 +3,12 @@
 body {
   margin: 0;
   min-height: 100vh;
-  padding: 16px 20px 32px;
   color: #182337;
   font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
   background: #f5f7fb;
+}
+body:not(:has(#app)) {
+  padding: 16px 20px 32px;
 }
 h1 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
 .board-back {
@@ -38,7 +40,7 @@ h1 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
 }
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-start; gap: 16px; }
 #query.hidden { display: none; }
-html.embed body { padding: 0 0 24px; }
+html.embed body:not(:has(#app)) { padding: 0 0 24px; }
 label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #8c9ab5; }
 input[type="date"], .sel, .query-date-box {
   min-width: 160px;
@@ -167,8 +169,12 @@ h2 { margin: 0; font-size: 16px; }
   overflow-y: auto;
   overflow-x: hidden;
   border-radius: 6px;
-  scrollbar-color: rgba(47, 107, 255, 0.45) rgba(8, 14, 32, 0.35);
+  scrollbar-width: thin;
+  scrollbar-color: #b8c4d9 #f1f5f9;
 }
+.chart-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.chart-scroll::-webkit-scrollbar-track { background: #f1f5f9; }
+.chart-scroll::-webkit-scrollbar-thumb { background: #b8c4d9; border-radius: 8px; }
 .chart-scroll .chart { height: auto; min-height: 200px; }
 .chart-meta { font-size: 12px; color: #8c9ab5; white-space: nowrap; }
 .rank { display: grid; grid-template-columns: 180px 72px 1fr 72px; gap: 10px; align-items: center; margin: 8px 0; font-size: 13px; }

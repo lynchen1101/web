@@ -75,14 +75,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import MpoBoardBack from '../mpo/components/MpoBoardBack.vue'
-import MpoDateOrgQuery from '../mpo/components/MpoDateOrgQuery.vue'
-import { useCommitAchieve } from '../mpo/useCommitAchieve'
-import { useMpoBoardPage } from '../mpo/useMpoBoardPage'
-import { useMpoEmbed } from '../mpo/useMpoEmbed'
-import { useMpoHubLight } from '../mpo/useMpoHubLight'
-import { useMpoHubRefresh } from '../mpo/useMpoHubRefresh'
-import '../mpo/mpoBoardPage.css'
+import MpoBoardBack from '../components/MpoBoardBack.vue'
+import MpoDateOrgQuery from '../components/MpoDateOrgQuery.vue'
+import { useCommitAchieve } from '../useCommitAchieve'
+import { useMpoBoardPage } from '../useMpoBoardPage'
+import { useMpoEmbed } from '../useMpoEmbed'
+import { useMpoHubLight } from '../useMpoHubLight'
+import { useMpoHubRefresh } from '../useMpoHubRefresh'
+import '../mpoBoardPage.css'
 
 const route = useRoute()
 const embed = useMpoEmbed()
@@ -118,7 +118,7 @@ const {
 useMpoHubRefresh(() => loadRows())
 </script>
 
-<style src="../mpo/mrp-accuracy.css"></style>
+<style src="../mrp-accuracy.css"></style>
 
 <style scoped>
 .top {

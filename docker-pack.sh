@@ -180,7 +180,7 @@ case "${PACK_SOURCE}" in
     ;;
 esac
 
-read -r -p "构建环境 [${PROFILE}]: " PROFILE_INPUT
+read -r -p "镜像 tag 前缀 [${PROFILE}]: " PROFILE_INPUT
 PROFILE="${PROFILE_INPUT:-$PROFILE}"
 
 TIMESTAMP="$(date +%Y%m%d%H%M%S)"
@@ -203,12 +203,11 @@ case "${UPDATE_IMAGE}" in
     ;;
 esac
 
-echo "构建 ${IMAGE_NAME}:latest ，环境 ${PROFILE} ，tag ${TAG}"
+echo "构建 ${IMAGE_NAME}:latest ，tag ${TAG}"
 
 cd "${BUILD_DIR}"
 DOCKER_BUILDKIT=1 docker build \
   -t "${IMAGE_NAME}:latest" \
-  --build-arg "THEMETIS_PROFILES_ACTIVE=${PROFILE}" \
   -f Dockerfile .
 
 echo "登录 ${REGISTRY}"

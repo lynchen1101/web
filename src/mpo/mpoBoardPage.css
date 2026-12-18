@@ -381,7 +381,7 @@ body.mpo-board-page .mpo-pr-page button.btn:disabled {
   cursor: not-allowed;
 }
 
-html.embed body.mpo-board-page {
+html.embed body.mpo-board-page:not(:has(#app)) {
   padding: 0 0 24px;
 }
 
@@ -422,7 +422,7 @@ html.embed body.mpo-board-page .subhead {
   box-sizing: border-box;
 }
 
-html.embed .mpo-pr-page {
+html.embed body:not(:has(#app)) .mpo-pr-page {
   padding: 0 0 24px;
 }
 

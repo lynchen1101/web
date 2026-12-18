@@ -1,7 +1,7 @@
 <template>
   <div class="mpo-mrp-accuracy" :class="{ embed, 'hub-light': hubLight }">
     <MpoBoardBack v-if="!embed" />
-    <h1>物料计划波动率</h1>
+    <h1>物料预测直接释放率</h1>
     <p class="hint">{{ statusHint }}</p>
 
     <section class="panel">
@@ -9,15 +9,15 @@
         <label>
           开始日期
           <span class="date-field">
-            <input id="mpo-wave-start" v-model="startDate" type="date" />
-            <button type="button" class="date-picker-btn" aria-label="选择日期" title="选择日期" @click="openPicker('mpo-wave-start')" />
+            <input id="mpo-fc-start" v-model="startDate" type="date" />
+            <button type="button" class="date-picker-btn" aria-label="选择日期" title="选择日期" @click="openPicker('mpo-fc-start')" />
           </span>
         </label>
         <label>
           结束日期
           <span class="date-field">
-            <input id="mpo-wave-end" v-model="endDate" type="date" />
-            <button type="button" class="date-picker-btn" aria-label="选择日期" title="选择日期" @click="openPicker('mpo-wave-end')" />
+            <input id="mpo-fc-end" v-model="endDate" type="date" />
+            <button type="button" class="date-picker-btn" aria-label="选择日期" title="选择日期" @click="openPicker('mpo-fc-end')" />
           </span>
         </label>
         <label>
@@ -35,7 +35,7 @@
       <p v-if="headEmpty" class="meta">暂无数据</p>
       <div v-else class="head-panel-inner">
         <div class="topbar">
-          <span class="lead-title">物料计划波动率</span>
+          <span class="lead-title">物料预测直接释放率</span>
           <div class="center">
             <span class="status">正常</span>
             <span class="value">{{ kpiDisplay ?? '—' }}</span>
@@ -48,17 +48,28 @@
     <section class="panel">
       <div class="chart-head">
         <div>
-          <h2>物料计划波动率</h2>
-          <p class="sub">按业务大类·合伙人大组·业务分组逐层展示；单料号波动同波动率1规则</p>
+          <h2>物料预测直接释放率</h2>
+          <p class="sub">料号级：所有月份组织数量 = 调整后数量 → 直接释放</p>
+        </div>
+        <div class="dims dims-inline">
+          <button
+            v-for="item in modeButtons"
+            :key="item.mode"
+            type="button"
+            :class="{ on: mode === item.mode }"
+            @click="setMode(item.mode)"
+          >
+            {{ item.label }}
+          </button>
+          <select v-model="periodCode" class="sel period-sel-inline" aria-label="期次" @change="onPeriodChange">
+            <option v-if="!periodOptions.length" value="">无期次</option>
+            <option v-for="code in periodOptions" :key="code" :value="code">{{ code }}</option>
+          </select>
         </div>
       </div>
-      <div class="rules-title">
-        <h2>LV1·BY计划期次波动率</h2>
-        <span>{{ periodCountLabel }}</span>
-      </div>
-      <p class="sub rules-line">LV1取值口径与剔除规则</p>
+      <p class="sub rules-line">LV1·各期次直接释放率 · {{ periodCountLabel }}</p>
       <ul class="rules">
-        <li v-for="line in WAVE_RULES" :key="line">{{ line }}</li>
+        <li v-for="line in FORECAST_RULES" :key="line">{{ line }}</li>
       </ul>
       <div
         ref="wrapTrend"
@@ -73,7 +84,7 @@
           <div class="chart-skel-line">
             <svg viewBox="0 0 400 240" preserveAspectRatio="none" aria-hidden="true">
               <defs>
-                <linearGradient id="waveSkelGrad" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id="mrpSkelGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stop-color="rgba(47,107,255,0.25)" />
                   <stop offset="100%" stop-color="rgba(47,107,255,0)" />
                 </linearGradient>
@@ -93,24 +104,22 @@
     <section class="panel">
       <div class="chart-head">
         <div>
-          <h2>LV2 · BY业务大类波动率趋势</h2>
-          <p class="sub">各业务大类单料号波动率算术平均</p>
+          <h2>{{ barTitle }}</h2>
+          <p class="sub">{{ barSub }}</p>
         </div>
-        <span class="meta">{{ lv2Meta }}</span>
       </div>
       <div
-        ref="wrapLv2"
-        class="chart-wrap chart-wrap--trend"
+        ref="wrapBars"
+        class="chart-wrap chart-wrap--bars"
         :class="{ 'is-skeleton': skeleton && !chartsHaveData, 'is-refresh': refreshing }"
       >
-        <div v-show="!chartError" ref="lv2El" class="mpo-trend-chart" style="height: 360px" />
+        <div v-show="!chartError" ref="barsEl" class="mpo-bars-chart" />
         <div class="chart-skel" aria-hidden="true">
-          <div class="chart-skel-axis-y" />
-          <div class="chart-skel-axis-x" />
-          <div class="chart-skel-line">
-            <svg viewBox="0 0 400 240" preserveAspectRatio="none" aria-hidden="true">
-              <path class="stroke" d="M0,200 L40,160 L90,175 L140,120 L190,130 L240,80 L290,95 L340,60 L400,72" />
-            </svg>
+          <div class="chart-skel-hbars">
+            <div class="chart-skel-hbar" style="width: 78%" />
+            <div class="chart-skel-hbar" style="width: 62%" />
+            <div class="chart-skel-hbar" style="width: 88%" />
+            <div class="chart-skel-hbar" style="width: 55%" />
           </div>
         </div>
         <div class="chart-veil" aria-hidden="true">
@@ -125,14 +134,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import MpoBoardBack from '../mpo/components/MpoBoardBack.vue'
-import { WAVE_RULES } from '../mpo/waveRateAdapter'
-import { usePlanWaveRate } from '../mpo/usePlanWaveRate'
-import { useMpoBoardPage } from '../mpo/useMpoBoardPage'
-import { useMpoEmbed } from '../mpo/useMpoEmbed'
-import { useMpoHubLight } from '../mpo/useMpoHubLight'
-import { useMpoHubRefresh } from '../mpo/useMpoHubRefresh'
-import '../mpo/mpoBoardPage.css'
+import MpoBoardBack from '../components/MpoBoardBack.vue'
+import { FORECAST_RULES, type ForecastMode } from '../forecastReleaseAdapter'
+import { useForecastRelease } from '../useForecastRelease'
+import { useMpoBoardPage } from '../useMpoBoardPage'
+import { useMpoEmbed } from '../useMpoEmbed'
+import { useMpoHubLight } from '../useMpoHubLight'
+import { useMpoHubRefresh } from '../useMpoHubRefresh'
+import '../mpoBoardPage.css'
 
 const route = useRoute()
 const embed = useMpoEmbed()
@@ -140,28 +149,39 @@ const hubLight = useMpoHubLight()
 useMpoBoardPage(embed)
 
 const trendEl = ref<HTMLElement | null>(null)
-const lv2El = ref<HTMLElement | null>(null)
+const barsEl = ref<HTMLElement | null>(null)
 const wrapTrend = ref<HTMLElement | null>(null)
-const wrapLv2 = ref<HTMLElement | null>(null)
+const wrapBars = ref<HTMLElement | null>(null)
+
+const modeButtons: Array<{ mode: ForecastMode; label: string }> = [
+  { mode: 'LV2', label: 'LV2 计划员' },
+  { mode: 'LV3', label: 'LV3 组织品类' },
+]
 
 const {
   startDate,
   endDate,
   orgCode,
   orgChoices,
+  periodCode,
+  periodOptions,
+  mode,
   statusHint,
   headEmpty,
   kpiDisplay,
   metaText,
+  barTitle,
+  barSub,
   periodCountLabel,
-  lv2Meta,
   chartError,
   loading,
   refreshing,
   skeleton,
   chartsHaveData,
   loadRows,
-} = usePlanWaveRate({ trendEl, lv2El, wrapTrend, wrapLv2 })
+  onPeriodChange,
+  setMode,
+} = useForecastRelease({ trendEl, barsEl, wrapTrend, wrapBars })
 
 useMpoHubRefresh(() => loadRows())
 
@@ -173,27 +193,24 @@ function openPicker(id: string) {
 }
 </script>
 
-<style src="../mpo/mrp-accuracy.css"></style>
+<style src="../mrp-accuracy.css"></style>
 
 <style scoped>
-.rules-title {
+.dims-inline {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0 0 4px;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
 }
 
-.rules-title h2 {
+.period-sel-inline {
+  flex: 0 1 128px;
+  width: 128px;
+  min-width: 96px;
+  max-width: 140px;
+  height: 28px;
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: #e6ecf8;
-}
-
-.rules-title span {
-  color: #8c9ab5;
-  font-size: 12px;
 }
 
 .rules-line {

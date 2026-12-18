@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import MpoPrRelease from './MpoPrRelease.vue'
-import MpoForecastRelease from './MpoForecastRelease.vue'
-import MpoCallRelease from './MpoCallRelease.vue'
-import MpoUrgent from './MpoUrgent.vue'
-import MpoPlanWaveRate from './MpoPlanWaveRate.vue'
-import MpoDemandFulfill from './MpoDemandFulfill.vue'
-import MpoCommitAchieve from './MpoCommitAchieve.vue'
-import MpoManualRp from './MpoManualRp.vue'
-import MpoMrpAccuracy from './MpoMrpAccuracy.vue'
+import PrRelease from '../mpo/pages/PrRelease.vue'
+import ForecastRelease from '../mpo/pages/ForecastRelease.vue'
+import CallRelease from '../mpo/pages/CallRelease.vue'
+import Urgent from '../mpo/pages/Urgent.vue'
+import PlanWaveRate from '../mpo/pages/PlanWaveRate.vue'
+import DemandFulfill from '../mpo/pages/DemandFulfill.vue'
+import CommitAchieve from '../mpo/pages/CommitAchieve.vue'
+import ManualRp from '../mpo/pages/ManualRp.vue'
+import MrpAccuracy from '../mpo/pages/MrpAccuracy.vue'
 import '../mps/mps.css'
 import '../mpo/mpoMaterialHub.css'
 import '../mpo/hub-light.css'
@@ -121,15 +121,15 @@ function onRefresh() {
       </div>
 
       <div class="mpo-hub-body">
-        <MpoPrRelease v-if="activeTab === 'pr'" :key="'pr'" />
-        <MpoForecastRelease v-else-if="activeTab === 'forecast'" :key="'forecast'" />
-        <MpoCallRelease v-else-if="activeTab === 'call'" :key="'call'" />
-        <MpoUrgent v-else-if="activeTab === 'urgent'" :key="'urgent'" />
-        <MpoPlanWaveRate v-else-if="activeTab === 'wave'" :key="'wave'" />
-        <MpoDemandFulfill v-else-if="activeTab === 'fulfill'" :key="'fulfill'" />
-        <MpoCommitAchieve v-else-if="activeTab === 'commit'" :key="'commit'" />
-        <MpoManualRp v-else-if="activeTab === 'manual-rp'" :key="'manual-rp'" />
-        <MpoMrpAccuracy v-else-if="activeTab === 'mrp-accuracy'" :key="'mrp-accuracy'" />
+        <PrRelease v-if="activeTab === 'pr'" key="pr" />
+        <ForecastRelease v-else-if="activeTab === 'forecast'" key="forecast" />
+        <CallRelease v-else-if="activeTab === 'call'" key="call" />
+        <Urgent v-else-if="activeTab === 'urgent'" key="urgent" />
+        <PlanWaveRate v-else-if="activeTab === 'wave'" key="wave" />
+        <DemandFulfill v-else-if="activeTab === 'fulfill'" key="fulfill" />
+        <CommitAchieve v-else-if="activeTab === 'commit'" key="commit" />
+        <ManualRp v-else-if="activeTab === 'manual-rp'" key="manual-rp" />
+        <MrpAccuracy v-else-if="activeTab === 'mrp-accuracy'" key="mrp-accuracy" />
       </div>
     </div>
   </div>

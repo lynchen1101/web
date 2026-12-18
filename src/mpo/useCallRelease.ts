@@ -1,0 +1,207 @@
+import { nextTick, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
+import * as echarts from 'echarts'
+import { api } from '../api'
+import { buildCallBoard, callKpiMetaForPeriod } from './boardAssemblerCall'
+import { chartOption } from './boardPanel'
+import { callSetsFromDetailRows, type CallModeSet } from './callReleaseAdapter'
+import { MpoDataConfig } from './dataConfig'
+import { mpoPrDefaultRange } from './mpoPrDateDefaults'
+import { queryParamsFromSearch } from './queryParams'
+import { waitForChartLayout } from './waitChartLayout'
+
+const MODES = ['DUN-WEEK', 'DUN-DAY'] as const
+
+export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
+  const q = new URLSearchParams(location.search)
+  const p = queryParamsFromSearch(location.search)
+  const dr = mpoPrDefaultRange()
+  const startDate = ref(q.has('start_date') ? p.start_date : dr.start_date)
+  const endDate = ref(q.has('end_date') ? p.end_date : dr.end_date)
+  const organizationCode = ref(p.organization_code || '')
+  const orgChoices = ref<string[]>([])
+  const mode = ref<(typeof MODES)[number]>('DUN-WEEK')
+  const periodCode = ref('')
+  const statusHint = ref('选择日期后查询叫料计划直接释放率')
+  const empty = ref(false)
+  const kpi = ref('—')
+  const meta = ref('')
+  const rules = ref<string[]>([])
+  const chartError = ref('')
+  const loading = ref(false)
+  const refreshing = ref(false)
+  const skeleton = ref(true)
+  const chartsHaveData = ref(false)
+
+  let sets: Record<string, CallModeSet> = {}
+  let loadSeq = 0
+  let trendChart: echarts.ECharts | null = null
+
+  const modeButtons = MODES.map((item) => ({ mode: item, label: item }))
+  const periodOptions = ref<string[]>([])
+
+  function currentSet() {
+    return sets[mode.value] || sets['DUN-WEEK']
+  }
+
+  function disposeChart() {
+    trendChart?.dispose()
+    trendChart = null
+  }
+
+  function beginChartLoad() {
+    if (chartsHaveData.value) refreshing.value = true
+    else skeleton.value = true
+  }
+
+  function endChartLoad() {
+    refreshing.value = false
+    skeleton.value = false
+  }
+
+  function applyHead() {
+    const set = currentSet()
+    periodOptions.value = set?.categories || []
+    if (!set) return
+    if (!set.categories.includes(periodCode.value)) {
+      periodCode.value = set.categories[set.categories.length - 1] || ''
+    }
+    const head = callKpiMetaForPeriod(set, periodCode.value)
+    kpi.value = head.kpi
+    meta.value = head.meta
+  }
+
+  async function paint() {
+    const set = currentSet()
+    const spec = buildCallBoard(sets, mode.value)
+    rules.value = spec.charts?.[0]?.rules || []
+    applyHead()
+    if (!set?.categories.length) return
+    await nextTick()
+    const el = opts.trendEl.value
+    if (!(await waitForChartLayout(el)) || !el) {
+      chartError.value = '图表容器未就绪，请重试查询'
+      return
+    }
+    if (!trendChart || trendChart.getDom() !== el) {
+      trendChart?.dispose()
+      trendChart = echarts.init(el)
+    }
+    const chart = spec.charts?.[0]?.chart
+    if (!chart) return
+    trendChart.resize()
+    trendChart.setOption(chartOption(chart), true)
+    chartsHaveData.value = true
+    chartError.value = ''
+  }
+
+  async function loadBoard() {
+    if (!startDate.value || !endDate.value) {
+      statusHint.value = '请先选择开始与结束日期'
+      return
+    }
+    const seq = ++loadSeq
+    loading.value = true
+    beginChartLoad()
+    chartError.value = ''
+    try {
+      const body: Record<string, string> = { start_date: startDate.value, end_date: endDate.value }
+      if (organizationCode.value) body.organization_code = organizationCode.value
+      const { rows } = await api.runDataset(MpoDataConfig.datasets.call, {}, body)
+      if (seq !== loadSeq) return
+      const extra = (rows || [])
+        .map((row) => String((row as Record<string, unknown>).organization_code || '').trim())
+        .filter(Boolean)
+      if (extra.length) {
+        orgChoices.value = [...new Set([...orgChoices.value, ...extra])].sort((a, b) => a.localeCompare(b))
+      }
+      sets = callSetsFromDetailRows(rows || [])
+      const set = currentSet()
+      empty.value = !set?.categories.length
+      if (empty.value) {
+        kpi.value = '—'
+        meta.value = ''
+        statusHint.value = '当前日期区间与组织下无叫料释放率数据'
+        disposeChart()
+        chartsHaveData.value = false
+        return
+      }
+      if (!sets[mode.value]) mode.value = 'DUN-WEEK'
+      await paint()
+      statusHint.value = `已加载 ${currentSet()?.categories.length || 0} 个叫料期次` + (organizationCode.value ? ` · 组织 ${organizationCode.value}` : ' · 全部组织')
+    } catch (error) {
+      if (seq !== loadSeq) return
+      empty.value = true
+      statusHint.value = '加载失败：' + (error instanceof Error ? error.message : String(error))
+      chartError.value = statusHint.value
+      disposeChart()
+    } finally {
+      if (seq === loadSeq) {
+        endChartLoad()
+        loading.value = false
+      }
+    }
+  }
+
+  function setMode(next: (typeof MODES)[number]) {
+    if (mode.value === next || !sets[next]) return
+    mode.value = next
+    periodCode.value = ''
+    void paint()
+  }
+
+  function onPeriodChange() {
+    applyHead()
+  }
+
+  async function loadOrgChoices() {
+    const orgId = MpoDataConfig.datasets.call_orgs
+    if (!orgId) return
+    try {
+      const { rows } = await api.runDataset(orgId, {})
+      orgChoices.value = (rows || [])
+        .map((row) => String((row as Record<string, unknown>).organization_code || '').trim())
+        .filter(Boolean)
+    } catch (error) {
+      console.warn('组织列表加载失败', error)
+    }
+  }
+
+  function onResize() {
+    trendChart?.resize()
+  }
+
+  onMounted(() => {
+    void loadOrgChoices()
+    void loadBoard()
+    window.addEventListener('resize', onResize)
+  })
+
+  onBeforeUnmount(() => {
+    window.removeEventListener('resize', onResize)
+    disposeChart()
+  })
+
+  return {
+    startDate,
+    endDate,
+    organizationCode,
+    orgChoices,
+    mode,
+    modeButtons,
+    periodCode,
+    periodOptions,
+    statusHint,
+    empty,
+    kpi,
+    meta,
+    rules,
+    chartError,
+    loading,
+    refreshing,
+    skeleton,
+    chartsHaveData,
+    loadBoard,
+    setMode,
+    onPeriodChange,
+  }
+}
