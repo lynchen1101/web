@@ -4,6 +4,7 @@ import { NButton, NDropdown, NInput, NModal, NPagination, NSelect, type Dropdown
 import { useRouter } from 'vue-router'
 import { api } from '../api'
 import { boardEntry, boardHref, isBoard } from '../reportKind'
+import PageSpin from '../components/PageSpin.vue'
 import type { Category, ReportSummary } from '../types'
 
 const pageSize = 10
@@ -26,6 +27,7 @@ const expanded = ref<Record<number, boolean>>({})
 const recycle = ref(false)
 const error = ref('')
 const loading = ref(false)
+const listLoading = ref(false)
 const page = ref(1)
 
 const visible = computed(() => reports.value.filter((report) => {
@@ -127,10 +129,15 @@ function clampPage() {
 
 async function load() {
   error.value = ''
-  categories.value = await api.listCategories()
-  reports.value = recycle.value ? await api.listRecycle() : await api.listReports()
-  selected.value = []
-  clampPage()
+  listLoading.value = true
+  try {
+    categories.value = await api.listCategories()
+    reports.value = recycle.value ? await api.listRecycle() : await api.listReports()
+    selected.value = []
+    clampPage()
+  } finally {
+    listLoading.value = false
+  }
 }
 
 function openReportBoard(report: ReportSummary) {
@@ -389,7 +396,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
 </script>
 
 <template>
-  <div class="page">
+  <PageSpin :show="listLoading" fill content-class="page">
     <Teleport defer to="#workspace-actions">
       <span class="spacer"></span>
       <n-input v-model:value="keyword" class="topbar-search" placeholder="搜索报表或说明" clearable />
@@ -534,5 +541,5 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
         </div>
       </template>
     </n-modal>
-  </div>
+  </PageSpin>
 </template>

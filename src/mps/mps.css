@@ -2901,12 +2901,6 @@
   }
 }
 
-.mps-shell.is-loading {
-  opacity: 0.65;
-  pointer-events: none;
-  transition: opacity 150ms ease;
-}
-
 .mps-chart-empty {
   display: flex;
   align-items: center;

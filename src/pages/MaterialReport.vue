@@ -89,7 +89,7 @@ function onRefresh() {
 <template>
   <div class="mps-page mpo-material-hub">
     <div v-if="refreshing" class="mps-refresh-progress" role="progressbar" aria-label="正在刷新数据" />
-    <div class="mps-shell" :class="{ 'is-loading': refreshing }">
+    <div class="mps-shell">
       <header class="mps-header">
         <div class="report-heading">
           <div>
@@ -121,15 +121,17 @@ function onRefresh() {
       </div>
 
       <div class="mpo-hub-body">
-        <PrRelease v-if="activeTab === 'pr'" key="pr" />
-        <ForecastRelease v-else-if="activeTab === 'forecast'" key="forecast" />
-        <CallRelease v-else-if="activeTab === 'call'" key="call" />
-        <Urgent v-else-if="activeTab === 'urgent'" key="urgent" />
-        <PlanWaveRate v-else-if="activeTab === 'wave'" key="wave" />
-        <DemandFulfill v-else-if="activeTab === 'fulfill'" key="fulfill" />
-        <CommitAchieve v-else-if="activeTab === 'commit'" key="commit" />
-        <ManualRp v-else-if="activeTab === 'manual-rp'" key="manual-rp" />
-        <MrpAccuracy v-else-if="activeTab === 'mrp-accuracy'" key="mrp-accuracy" />
+        <Transition name="mpo-tab-fade" mode="out-in">
+          <PrRelease v-if="activeTab === 'pr'" key="pr" />
+          <ForecastRelease v-else-if="activeTab === 'forecast'" key="forecast" />
+          <CallRelease v-else-if="activeTab === 'call'" key="call" />
+          <Urgent v-else-if="activeTab === 'urgent'" key="urgent" />
+          <PlanWaveRate v-else-if="activeTab === 'wave'" key="wave" />
+          <DemandFulfill v-else-if="activeTab === 'fulfill'" key="fulfill" />
+          <CommitAchieve v-else-if="activeTab === 'commit'" key="commit" />
+          <ManualRp v-else-if="activeTab === 'manual-rp'" key="manual-rp" />
+          <MrpAccuracy v-else-if="activeTab === 'mrp-accuracy'" key="mrp-accuracy" />
+        </Transition>
       </div>
     </div>
   </div>

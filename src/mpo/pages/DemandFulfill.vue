@@ -1,5 +1,5 @@
 <template>
-  <div class="mpo-mrp-accuracy mpo-demand-fulfill" :class="{ embed, 'hub-light': hubLight }">
+  <PageSpin :show="loading" class="mpo-mrp-accuracy mpo-demand-fulfill" :class="{ embed, 'hub-light': hubLight }">
     <MpoBoardBack v-if="!embed" />
     <h1>物料需求满足率</h1>
     <p class="hint">{{ statusHint }}</p>
@@ -78,21 +78,18 @@
                 <div class="chart-skel-hbar" style="width: 88%" />
               </div>
             </div>
-            <div class="chart-veil" aria-hidden="true">
-              <div class="chart-veil-ring" />
-              <div class="chart-veil-text"><em>SYNC</em> · 更新图表</div>
-            </div>
           </div>
         </div>
       </div>
     </section>
-  </div>
+  </PageSpin>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import MpoBoardBack from '../components/MpoBoardBack.vue'
+import PageSpin from '../../components/PageSpin.vue'
 import { FULFILL_RULES } from '../demandFulfillAdapter'
 import { useDemandFulfill } from '../useDemandFulfill'
 import { useMpoBoardPage } from '../useMpoBoardPage'

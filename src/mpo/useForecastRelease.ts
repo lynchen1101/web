@@ -98,8 +98,8 @@ export function useForecastRelease(opts: {
   async function ensureCharts() {
     const trendEl = opts.trendEl.value
     const barsEl = opts.barsEl.value
-    if (!(await waitForChartLayout(trendEl, barsEl)) || !trendEl || !barsEl) return false
     chartError.value = ''
+    if (!(await waitForChartLayout(trendEl, barsEl)) || !trendEl || !barsEl) return false
     if (!trendChart || trendChart.getDom() !== trendEl) {
       trendChart?.dispose()
       trendChart = echarts.init(trendEl)

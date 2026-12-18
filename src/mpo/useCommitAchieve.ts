@@ -92,8 +92,8 @@ export function useCommitAchieve(opts: {
 
   async function ensureChart() {
     const el = opts.chartEl.value
-    if (!(await waitForChartLayout(el)) || !el) return false
     chartError.value = ''
+    if (!(await waitForChartLayout(el)) || !el) return false
     if (!barChart || barChart.getDom() !== el) {
       barChart?.dispose()
       barChart = echarts.init(el)

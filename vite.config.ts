@@ -3,8 +3,8 @@ import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { mockApiPlugin } from './mock/devApi'
 
-// 本地开发默认走 mock。连真实后端时设置 VITE_USE_MOCK=0 后重启。
-const useMock = process.env.VITE_USE_MOCK !== '0'
+// 本地开发默认把 /api 代理到线上。需要 mock 时设置 VITE_USE_MOCK=1 后重启。
+const useMock = process.env.VITE_USE_MOCK === '1'
 
 /** 不改 public 下 html：开发/预览时将已迁 Vue 的看板页 302 到对应路由 */
 const MPO_VUE_REDIRECTS: Record<string, string> = {
@@ -53,7 +53,7 @@ export default defineConfig({
       ? undefined
       : {
           '/api': {
-            target: 'http://127.0.0.1:8086',
+            target: 'http://172.16.0.4:30549',
             configure(proxy) {
               proxy.on('proxyReq', (proxyReq) => {
                 proxyReq.removeHeader('origin')

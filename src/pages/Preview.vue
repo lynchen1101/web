@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ChartPanel from '../components/ChartPanel.vue'
 import GridView from '../components/GridView.vue'
+import PageSpin from '../components/PageSpin.vue'
 import { api, downloadReport } from '../api'
 import { normalizeLayout, normalizeTemplate, type ReportParam, type Template } from '../grid'
 import type { ChartView } from '../types'
@@ -80,7 +81,7 @@ onMounted(() => load(true))
 </script>
 
 <template>
-  <div class="page">
+  <PageSpin :show="loading" fill content-class="page">
     <Teleport defer to="#workspace-actions">
       <span class="crumb-sep" aria-hidden="true">/</span>
       <strong class="doc-title">{{ name || '预览' }}</strong>
@@ -130,5 +131,5 @@ onMounted(() => load(true))
       </div>
     </div>
     <p v-else-if="!loading" class="muted" style="padding: 16px">没有可预览的内容</p>
-  </div>
+  </PageSpin>
 </template>

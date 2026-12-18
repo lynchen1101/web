@@ -191,6 +191,7 @@ export function useUrgent(opts: {
 
   async function ensureChart() {
     const el = opts.chartEl.value
+    chartError.value = ''
     if (!(await waitForChartLayout(el)) || !el) return false
     if (!barChart || barChart.getDom() !== el) {
       barChart?.dispose()

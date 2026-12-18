@@ -149,8 +149,8 @@ export function useMrpAccuracy(opts: {
   async function ensureCharts() {
     const trendEl = opts.trendEl.value
     const barsEl = opts.barsEl.value
-    if (!(await waitForChartLayout(trendEl, barsEl)) || !trendEl || !barsEl) return false
     chartError.value = ''
+    if (!(await waitForChartLayout(trendEl, barsEl)) || !trendEl || !barsEl) return false
     const trendRect = trendEl.getBoundingClientRect()
     const barsRect = barsEl.getBoundingClientRect()
     if (!trendChart || trendChart.getDom() !== trendEl) {
@@ -389,11 +389,17 @@ export function useMrpAccuracy(opts: {
 
   async function onPeriodChange() {
     loadSeq++
+    loading.value = true
     lastTrendPaintKey = ''
     loadedQueryTag = ''
     const prevOrg = orgCode.value
     orgChoices.value = []
-    await loadOrgChoicesForPeriod()
+    try {
+      await loadOrgChoicesForPeriod()
+    } catch (e) {
+      loading.value = false
+      throw e
+    }
     orgCode.value = prevOrg && orgChoices.value.includes(prevOrg) ? prevOrg : ''
     await loadRows()
   }

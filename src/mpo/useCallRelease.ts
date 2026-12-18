@@ -70,18 +70,31 @@ export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
     meta.value = head.meta
   }
 
+  function scopeHint() {
+    return organizationCode.value ? ` · 组织 ${organizationCode.value}` : ' · 全部组织'
+  }
+
   async function paint() {
+    const painting = mode.value
     const set = currentSet()
-    const spec = buildCallBoard(sets, mode.value)
+    const spec = buildCallBoard(sets, painting)
     rules.value = spec.charts?.[0]?.rules || []
     applyHead()
-    if (!set?.categories.length) return
+    empty.value = !set?.categories.length
+    if (!set?.categories.length) {
+      trendChart?.clear()
+      chartsHaveData.value = false
+      statusHint.value = `当前日期区间与组织下无 ${painting} 叫料释放率数据` + scopeHint()
+      return
+    }
     await nextTick()
+    if (mode.value !== painting) return
     const el = opts.trendEl.value
     if (!(await waitForChartLayout(el)) || !el) {
       chartError.value = '图表容器未就绪，请重试查询'
       return
     }
+    if (mode.value !== painting) return
     if (!trendChart || trendChart.getDom() !== el) {
       trendChart?.dispose()
       trendChart = echarts.init(el)
@@ -89,9 +102,11 @@ export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
     const chart = spec.charts?.[0]?.chart
     if (!chart) return
     trendChart.resize()
+    trendChart.clear()
     trendChart.setOption(chartOption(chart), true)
     chartsHaveData.value = true
     chartError.value = ''
+    statusHint.value = `已加载 ${set.categories.length} 个叫料期次 · ${painting}` + scopeHint()
   }
 
   async function loadBoard() {
@@ -106,7 +121,7 @@ export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
     try {
       const body: Record<string, string> = { start_date: startDate.value, end_date: endDate.value }
       if (organizationCode.value) body.organization_code = organizationCode.value
-      const { rows } = await api.runDataset(MpoDataConfig.datasets.call, {}, body)
+      const { rows, truncated } = await api.runDataset(MpoDataConfig.datasets.call, {}, body)
       if (seq !== loadSeq) return
       const extra = (rows || [])
         .map((row) => String((row as Record<string, unknown>).organization_code || '').trim())
@@ -115,19 +130,8 @@ export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
         orgChoices.value = [...new Set([...orgChoices.value, ...extra])].sort((a, b) => a.localeCompare(b))
       }
       sets = callSetsFromDetailRows(rows || [])
-      const set = currentSet()
-      empty.value = !set?.categories.length
-      if (empty.value) {
-        kpi.value = '—'
-        meta.value = ''
-        statusHint.value = '当前日期区间与组织下无叫料释放率数据'
-        disposeChart()
-        chartsHaveData.value = false
-        return
-      }
-      if (!sets[mode.value]) mode.value = 'DUN-WEEK'
       await paint()
-      statusHint.value = `已加载 ${currentSet()?.categories.length || 0} 个叫料期次` + (organizationCode.value ? ` · 组织 ${organizationCode.value}` : ' · 全部组织')
+      if (seq === loadSeq && truncated) statusHint.value += ' · 结果被截断'
     } catch (error) {
       if (seq !== loadSeq) return
       empty.value = true
@@ -143,7 +147,7 @@ export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
   }
 
   function setMode(next: (typeof MODES)[number]) {
-    if (mode.value === next || !sets[next]) return
+    if (mode.value === next) return
     mode.value = next
     periodCode.value = ''
     void paint()

@@ -8,6 +8,7 @@ import ReportChart from '../boards/ReportChart.vue'
 import ProcessDetails from '../boards/ProcessDetails.vue'
 import ChangeProgress from '../boards/ChangeProgress.vue'
 import KittingHeat from '../boards/KittingHeat.vue'
+import PageSpin from '../components/PageSpin.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -61,7 +62,7 @@ watch(tab, current => {
 </script>
 
 <template>
-  <div class="report-view">
+  <PageSpin :show="loading" fill content-class="report-view">
     <Teleport defer to="#workspace-actions">
       <span class="spacer"></span>
       <button :disabled="loading" @click="load()">{{ loading ? '加载中…' : '刷新数据' }}</button>
@@ -85,7 +86,7 @@ watch(tab, current => {
       <button type="button" :disabled="loading" @click="reset">重置</button>
     </form>
     <p v-if="error" role="alert" class="banner">{{ error }}</p>
-    <div v-else-if="loading && !rows.length" class="report-box muted">正在加载报表…</div>
+    <div v-else-if="loading && !rows.length" class="report-box" style="min-height: 320px" />
     <ChangeProgress v-else-if="tab==='change'" :rows="rows"/>
     <div v-else-if="!rows.length" class="report-box muted">当前条件下暂无数据。</div>
     <template v-else>
@@ -100,5 +101,5 @@ watch(tab, current => {
       <KittingHeat v-if="tab==='kitting'" :rows="rows" />
       <ProcessDetails :key="tab" :tab="tab" :records="summary.detail" :total="summary.total"/>
     </template>
-  </div>
+  </PageSpin>
 </template>

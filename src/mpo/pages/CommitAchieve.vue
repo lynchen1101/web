@@ -1,5 +1,5 @@
 <template>
-  <div class="mpo-mrp-accuracy" :class="{ embed, 'hub-light': hubLight }">
+  <PageSpin :show="loading" class="mpo-mrp-accuracy" :class="{ embed, 'hub-light': hubLight }">
     <MpoBoardBack v-if="!embed" />
     <h1>物料承诺达成率</h1>
     <p class="hint">{{ statusHint }}</p>
@@ -63,19 +63,16 @@
             <div class="chart-skel-hbar" style="width: 36%; height: 95%" />
           </div>
         </div>
-        <div class="chart-veil" aria-hidden="true">
-          <div class="chart-veil-ring" />
-          <div class="chart-veil-text"><em>SYNC</em> · 更新图表</div>
-        </div>
       </div>
     </section>
-  </div>
+  </PageSpin>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import MpoBoardBack from '../components/MpoBoardBack.vue'
+import PageSpin from '../../components/PageSpin.vue'
 import MpoDateOrgQuery from '../components/MpoDateOrgQuery.vue'
 import { useCommitAchieve } from '../useCommitAchieve'
 import { useMpoBoardPage } from '../useMpoBoardPage'

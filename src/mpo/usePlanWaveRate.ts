@@ -89,8 +89,8 @@ export function usePlanWaveRate(opts: {
   async function ensureCharts() {
     const trendEl = opts.trendEl.value
     const lv2El = opts.lv2El.value
-    if (!(await waitForChartLayout(trendEl, lv2El)) || !trendEl || !lv2El) return false
     chartError.value = ''
+    if (!(await waitForChartLayout(trendEl, lv2El)) || !trendEl || !lv2El) return false
     if (!trendChart || trendChart.getDom() !== trendEl) {
       trendChart?.dispose()
       trendChart = echarts.init(trendEl)

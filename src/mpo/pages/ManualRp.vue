@@ -1,5 +1,5 @@
 <template>
-  <div class="mpo-mrp-accuracy mpo-manual-rp" :class="{ embed, 'hub-light': hubLight }">
+  <PageSpin :show="loading" class="mpo-mrp-accuracy mpo-manual-rp" :class="{ embed, 'hub-light': hubLight }">
     <MpoBoardBack v-if="!embed" />
     <h1>手工RP统计</h1>
     <p class="hint">{{ statusHint }}</p>
@@ -52,10 +52,6 @@
             <div class="chart-skel-hbar" style="width: 40%; height: 65%" />
           </div>
         </div>
-        <div class="chart-veil" aria-hidden="true">
-          <div class="chart-veil-ring" />
-          <div class="chart-veil-text"><em>SYNC</em> · 更新图表</div>
-        </div>
       </div>
     </section>
 
@@ -83,13 +79,14 @@
         </tbody>
       </table>
     </section>
-  </div>
+  </PageSpin>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import MpoBoardBack from '../components/MpoBoardBack.vue'
+import PageSpin from '../../components/PageSpin.vue'
 import MpoDateOrgQuery from '../components/MpoDateOrgQuery.vue'
 import { useManualRp } from '../useManualRp'
 import { useMpoBoardPage } from '../useMpoBoardPage'

@@ -1,7 +1,7 @@
 <template>
-  <div ref="pageRef" class="mps-page">
+  <PageSpin ref="spinRef" :show="optionsLoading || refreshing" fill content-class="mps-page">
     <div v-if="refreshing" class="mps-refresh-progress" role="progressbar" aria-label="正在刷新数据"></div>
-    <div class="mps-shell" :class="{ 'is-loading': refreshing }">
+    <div class="mps-shell">
       <MpsHeader
         :entity="entity"
         :period="period"
@@ -119,11 +119,12 @@
     <transition name="mps-toast">
       <div v-if="toast" class="mps-toast" role="status">{{ toast }}</div>
     </transition>
-  </div>
+  </PageSpin>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue'
+import PageSpin from '../components/PageSpin.vue'
 import MpsHeader from '../mps/components/MpsHeader.vue'
 import KpiCards from '../mps/components/KpiCards.vue'
 import SectionTitle from '../mps/components/SectionTitle.vue'
@@ -192,7 +193,10 @@ const headerStatusText = computed(() => {
   return ''
 })
 
-const pageRef = ref<HTMLElement | null>(null)
+const spinRef = ref<ComponentPublicInstance | null>(null)
+const pageRef = computed(() =>
+  (spinRef.value?.$el as HTMLElement | undefined)?.querySelector<HTMLElement>(':scope > .n-spin-content') ?? null,
+)
 let disposeColumnResize: (() => void) | undefined
 
 onMounted(() => {

@@ -74,7 +74,11 @@ async function signOut() {
           <button class="profile" :title="displayName" aria-label="用户菜单">{{ displayName?.slice(0,1) }}</button>
         </n-dropdown>
       </header>
-      <router-view :key="route.path" />
+      <router-view v-slot="{ Component }">
+        <Transition name="page-fade" mode="out-in">
+          <component :is="Component" :key="route.path" />
+        </Transition>
+      </router-view>
     </div>
   </div>
 </template>
@@ -102,6 +106,10 @@ footer { border-top:1px solid #ffffff12; padding-top:15px; }
 .topbar .home-link { color:#8491a5; font-weight:400; }
 .section-label { white-space:nowrap; }
 #workspace-actions { flex:1; min-width:0; display:flex; align-items:center; gap:10px; overflow-x:auto; scrollbar-width:thin; }
+.page-fade-enter-active { transition:opacity .24s cubic-bezier(.4,0,.2,1), transform .24s cubic-bezier(.4,0,.2,1); }
+.page-fade-leave-active { transition:opacity .14s ease-in; }
+.page-fade-enter-from { opacity:0; transform:translateY(6px); }
+.page-fade-leave-to { opacity:0; }
 .topbar .profile { border-radius:50%; border:0; flex:none; padding:0; width:30px; height:30px; box-shadow:none; }
 @media(max-width:850px) {
   .rail { width:57px; padding:15px 6px; }

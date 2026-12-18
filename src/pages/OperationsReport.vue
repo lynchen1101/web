@@ -5,6 +5,7 @@ import { api } from "../api";
 import { readOperations } from "../boards/operations";
 import ReportChart from "../boards/ReportChart.vue";
 import { numberText } from "../boards/assets";
+import PageSpin from "../components/PageSpin.vue";
 
 const id = Number(useRoute().params.id);
 const periods = ref<string[]>([]);
@@ -53,7 +54,7 @@ onMounted(() => load());
 </script>
 
 <template>
-  <div class="report-view">
+  <PageSpin :show="loading" fill content-class="report-view">
     <Teleport defer to="#workspace-actions">
       <span class="spacer"></span>
       <button :disabled="loading" @click="load(true)">刷新数据</button>
@@ -190,7 +191,7 @@ onMounted(() => load());
       />
     </template>
     <p v-else-if="!loading" class="report-box">当前期次没有可展示的明细。</p>
-  </div>
+  </PageSpin>
 </template>
 
 <style scoped>

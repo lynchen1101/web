@@ -1,5 +1,5 @@
 <template>
-  <div class="mpo-mrp-accuracy mpo-pr-page" :class="{ embed, 'hub-light': hubLight }">
+  <PageSpin :show="loading" class="mpo-mrp-accuracy mpo-pr-page" :class="{ embed, 'hub-light': hubLight }">
     <MpoBoardBack v-if="!embed" />
     <h1>叫料计划直接释放率</h1>
     <p class="hint">{{ statusHint }}</p>
@@ -56,13 +56,14 @@
         <div v-show="!chartError" ref="trendEl" class="mpo-trend-chart" />
       </div>
     </section>
-  </div>
+  </PageSpin>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
 import MpoBoardBack from '../components/MpoBoardBack.vue'
 import MpoDateOrgQuery from '../components/MpoDateOrgQuery.vue'
+import PageSpin from '../../components/PageSpin.vue'
 import { useCallRelease } from '../useCallRelease'
 import { useMpoBoardPage } from '../useMpoBoardPage'
 import { useMpoEmbed } from '../useMpoEmbed'

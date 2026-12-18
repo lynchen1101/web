@@ -28,6 +28,23 @@
   margin-top: 4px;
 }
 
+.mpo-tab-fade-enter-active {
+  transition: opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1), transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mpo-tab-fade-leave-active {
+  transition: opacity 0.14s ease-in;
+}
+
+.mpo-tab-fade-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.mpo-tab-fade-leave-to {
+  opacity: 0;
+}
+
 .mpo-material-hub .mpo-pr-page,
 .mpo-material-hub .mpo-mrp-accuracy {
   min-height: 0;
