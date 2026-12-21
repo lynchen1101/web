@@ -3,6 +3,8 @@ import type {
   MpsAdjustResponse,
   MpsBalanceResponse,
   MpsEffectivenessResponse,
+  MpsOperationAnalysisDataApi,
+  MpsOperationBalanceProjectApi,
   MpsPeriodOption,
   MpsReasonEditRecord,
   MpsTrendResponse,
@@ -12,6 +14,8 @@ import type {
 export const MPS_DATASETS = {
   volatility: 'mps_volatility_analysis',
   balance: 'mps_balance_analysis',
+  balanceAnalysisData: 'mps_operation_analysis_data',
+  balanceProject: 'mps_operation_balance_project',
   trend: 'mps_multi_period_trend',
   adjust: 'mps_plan_adjust_ratio',
   effectiveness: 'mps_plan_effectiveness',
@@ -65,6 +69,12 @@ async function runMps<T>(name: string, params?: Record<string, string>, body?: R
   return reviveRow<T>(row)
 }
 
+async function runMpsRows<T>(name: string, params?: Record<string, string>): Promise<T[]> {
+  const id = await resolveDatasetId(name)
+  const result = await api.runDataset(id, params)
+  return (result.rows ?? []).map((row) => reviveRow<T>(row))
+}
+
 export async function fetchVolatilityAnalysis(entity: string, period: string): Promise<MpsVolatilityResponse> {
   return runMps<MpsVolatilityResponse>(MPS_DATASETS.volatility, { entity, period })
 }
@@ -77,6 +87,28 @@ export async function fetchPeriodOptions(entity: string): Promise<MpsPeriodOptio
 
 export async function fetchBalanceAnalysis(entity: string, period: string): Promise<MpsBalanceResponse> {
   return runMps<MpsBalanceResponse>(MPS_DATASETS.balance, { entity, period })
+}
+
+export async function fetchBalanceAnalysisData(entity: string, period: string): Promise<MpsOperationAnalysisDataApi[]> {
+  return runMpsRows<MpsOperationAnalysisDataApi>(MPS_DATASETS.balanceAnalysisData, { entity, period })
+}
+
+export async function fetchBalanceProjects(entity: string, period: string): Promise<MpsOperationBalanceProjectApi[]> {
+  return runMpsRows<MpsOperationBalanceProjectApi>(MPS_DATASETS.balanceProject, { entity, period })
+}
+
+export async function fetchBalancePeriodOptions(entity: string): Promise<MpsPeriodOption[]> {
+  const rows = await runMpsRows<MpsOperationAnalysisDataApi>(MPS_DATASETS.balanceAnalysisData, { entity })
+  const dates = new Set<string>()
+  for (const row of rows) {
+    const date = String(row.period_start_date || '').slice(0, 10)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) dates.add(date)
+  }
+  return Array.from(dates).map((date) => ({
+    scope: 'balance',
+    periodDate: date,
+    periodLabel: `${date}（WK1 ${date.slice(5, 7)}/${date.slice(8, 10)}）`,
+  }))
 }
 
 export async function fetchMultiPeriodTrend(entity: string, start: string, end: string): Promise<MpsTrendResponse> {

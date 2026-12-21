@@ -483,3 +483,28 @@ export function effectivenessPayload(entity: string, period: string) {
     materialRows: materials,
   }
 }
+
+export function balanceAnalysisDataRows() {
+  return [
+    { indicator_item_sort: 1, analysis_object_code: 'BALANCE_WEEK', analysis_object_name: '均衡性分析--计划量周分布', indicator_item_code: 'W1', indicator_item_name: '12-07', indicator_item_qty: 11000, indicator_item_ratio: 0.2, period_start_date: '2026-12-07 00:00:00', last_update_date: '2026-12-21 16:47:59' },
+    { indicator_item_sort: 2, analysis_object_code: 'BALANCE_WEEK', analysis_object_name: '均衡性分析--计划量周分布', indicator_item_code: 'W2', indicator_item_name: '12-14', indicator_item_qty: 12000, indicator_item_ratio: 0.2182, period_start_date: '2026-12-07 00:00:00', last_update_date: '2026-12-21 16:47:59' },
+    { indicator_item_sort: 3, analysis_object_code: 'BALANCE_WEEK', analysis_object_name: '均衡性分析--计划量周分布', indicator_item_code: 'W3', indicator_item_name: '12-21', indicator_item_qty: 12000, indicator_item_ratio: 0.2182, period_start_date: '2026-12-07 00:00:00', last_update_date: '2026-12-21 16:47:59' },
+    { indicator_item_sort: 4, analysis_object_code: 'BALANCE_WEEK', analysis_object_name: '均衡性分析--计划量周分布', indicator_item_code: 'W4', indicator_item_name: '12-28', indicator_item_qty: 11000, indicator_item_ratio: 0.2, period_start_date: '2026-12-07 00:00:00', last_update_date: '2026-12-21 16:47:59' },
+    { indicator_item_sort: 5, analysis_object_code: 'BALANCE_WEEK', analysis_object_name: '均衡性分析--计划量周分布', indicator_item_code: 'W5', indicator_item_name: '01-04', indicator_item_qty: 9000, indicator_item_ratio: 0.1636, period_start_date: '2026-12-07 00:00:00', last_update_date: '2026-12-21 16:47:59' },
+    { indicator_item_sort: 1, analysis_object_code: 'BALANCE_MONTH', analysis_object_name: '均衡性分析--三个月计划量', indicator_item_code: 'M1', indicator_item_name: '2026-12', indicator_item_qty: 35000, indicator_item_ratio: 0.25, period_start_date: '2026-12-07 00:00:00', last_update_date: '2026-12-21 16:47:59' },
+    { indicator_item_sort: 2, analysis_object_code: 'BALANCE_MONTH', analysis_object_name: '均衡性分析--三个月计划量', indicator_item_code: 'M2', indicator_item_name: '2027-01', indicator_item_qty: 35000, indicator_item_ratio: 0.25, period_start_date: '2026-12-07 00:00:00', last_update_date: '2026-12-21 16:47:59' },
+    { indicator_item_sort: 3, analysis_object_code: 'BALANCE_MONTH', analysis_object_name: '均衡性分析--三个月计划量', indicator_item_code: 'M3', indicator_item_name: '2027-02', indicator_item_qty: 70000, indicator_item_ratio: 0.5, period_start_date: '2026-12-07 00:00:00', last_update_date: '2026-12-21 16:47:59' },
+    { indicator_item_sort: 4, analysis_object_code: 'BALANCE_MONTH', analysis_object_name: '均衡性分析--三个月计划量', indicator_item_code: 'TOTAL', indicator_item_name: '合计', indicator_item_qty: 140000, indicator_item_ratio: 1, period_start_date: '2026-12-07 00:00:00', last_update_date: '2026-12-21 16:47:59' },
+    { indicator_item_sort: 2, analysis_object_code: 'BALANCE_GRADE', analysis_object_name: '均衡性分析--评级分布', indicator_item_code: '良', indicator_item_name: '良 80-90%', indicator_item_qty: 1, indicator_item_ratio: null, period_start_date: '2026-12-07 00:00:00', last_update_date: '2026-12-21 16:47:59' },
+    { indicator_item_sort: 3, analysis_object_code: 'BALANCE_GRADE', analysis_object_name: '均衡性分析--评级分布', indicator_item_code: '一般', indicator_item_name: '一般 60-80%', indicator_item_qty: 2, indicator_item_ratio: null, period_start_date: '2026-12-07 00:00:00', last_update_date: '2026-12-21 16:47:59' },
+  ]
+}
+
+export function balanceProjectRows() {
+  return [
+    { project_code: '其他', planner_code: 'ALL_PRODUCTS', planner_name: '所有产品', material_count: 1, total_w4: 2199, w1: 1388, w2: 729, w3: 82, w4: 0, peak_share: 63.12, peak_ratio: 1692.68, empty_weeks: 1, balance_rate: 60.28, grade: '一般', last_update_date: '2026-12-21 16:47:59' },
+    { project_code: '型号1', planner_code: 'ALL_PRODUCTS', planner_name: '所有产品', material_count: 86, total_w4: 178883, w1: 84893, w2: 46291, w3: 47699, w4: 0, peak_share: 47.46, peak_ratio: 183.39, empty_weeks: 1, balance_rate: 81.17, grade: '良', last_update_date: '2026-12-21 16:47:59' },
+    { project_code: '型号3', planner_code: 'ALL_PRODUCTS', planner_name: '所有产品', material_count: 96, total_w4: 251454, w1: 149498, w2: 54500, w3: 47456, w4: 0, peak_share: 59.45, peak_ratio: 315.02, empty_weeks: 1, balance_rate: 65.17, grade: '一般', last_update_date: '2026-12-21 16:47:59' },
+  ]
+}
+

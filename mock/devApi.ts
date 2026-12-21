@@ -1,7 +1,9 @@
 import type { Plugin } from 'vite'
 import {
   adjustPayload,
+  balanceAnalysisDataRows,
   balancePayload,
+  balanceProjectRows,
   effectivenessPayload,
   periodOptionRows,
   trendPayload,
@@ -85,6 +87,8 @@ const SEEDED_DATASETS: Array<{ id: number; name: string; reportId: number | null
   { id: 49, name: 'mps_plan_effectiveness', reportId: 4, sql: 'select * from mps_v_plan_effectiveness' },
   { id: 50, name: 'mps_reason_edit', reportId: 4, sql: 'select * from mps_reason_edit' },
   { id: 51, name: 'mps_period_options', reportId: 4, sql: 'select * from mps_v_period_options' },
+  { id: 52, name: 'mps_operation_analysis_data', reportId: 4, sql: 'select * from themetis_report.mps_operation_analysis_data' },
+  { id: 53, name: 'mps_operation_balance_project', reportId: 4, sql: 'select * from themetis_report.mps_operation_balance_project' },
   { id: 6, name: 'mpo_mrp_accuracy', reportId: null, sql: 'select * from mpo_mrp_accuracy_detail' },
   { id: 7, name: 'mpo_pr_release', reportId: 6, sql: 'select * from mpo_pr_release' },
   { id: 8, name: 'mpo_forecast_release', reportId: null, sql: 'select * from mpo_forecast_release' },
@@ -349,6 +353,12 @@ function createState() {
     }
     if (dataset.name === 'mps_balance_analysis') {
       return { columns: ['id'], rows: [balancePayload(entity, period)], truncated: false }
+    }
+    if (dataset.name === 'mps_operation_analysis_data') {
+      return { columns: ['analysis_object_code', 'indicator_item_code'], rows: balanceAnalysisDataRows(), truncated: false }
+    }
+    if (dataset.name === 'mps_operation_balance_project') {
+      return { columns: ['project_code'], rows: balanceProjectRows(), truncated: false }
     }
     if (dataset.name === 'mps_multi_period_trend') {
       return { columns: ['id'], rows: [trendPayload(entity, query.get('start') || PERIOD_START, query.get('end') || PERIOD_END)], truncated: false }

@@ -141,7 +141,7 @@ import { toastMessage, showMpsToast } from '../mps/toast'
 import { initColumnResize } from '../mps/columnResize'
 import { dateOfPeriod } from '../mps/constants'
 import { parseNumber } from '../mps/calc'
-import { fetchPeriodOptions, fetchVolatilityAnalysis } from '../mps/mpsApi'
+import { fetchBalancePeriodOptions, fetchPeriodOptions, fetchVolatilityAnalysis } from '../mps/mpsApi'
 import { toKpiItem, type MpsPeriodOption } from '../mps/apiTypes'
 import type { MpsDataset, MpsEntity } from '../mps/types'
 import '../mps/mps.css'
@@ -167,6 +167,7 @@ const dataset = ref<MpsDataset | null>(null)
 const toast = toastMessage
 
 const analysisPeriodOptions = ref<string[]>([])
+const balancePeriodOptions = ref<string[]>([])
 const planPeriodOptions = ref<string[]>([])
 const TREND_RANGE_OPTIONS = ref<string[]>([])
 
@@ -185,6 +186,7 @@ const periodReady = computed(() => {
 
 const headerPeriodOptions = computed(() => {
   if (activeTab.value === '计划有效性') return planPeriodOptions.value
+  if (activeTab.value === '均衡性分析') return balancePeriodOptions.value
   return analysisPeriodOptions.value
 })
 
@@ -209,7 +211,11 @@ onBeforeUnmount(() => {
 
 function onTabChange(tab: string) {
   activeTab.value = tab
-  const options = tab === '计划有效性' ? planPeriodOptions.value : analysisPeriodOptions.value
+  const options = tab === '计划有效性'
+    ? planPeriodOptions.value
+    : tab === '均衡性分析'
+      ? balancePeriodOptions.value
+      : analysisPeriodOptions.value
   if (options.length && !options.includes(period.value)) {
     period.value = options[0]
   }
@@ -231,8 +237,12 @@ async function loadPeriodOptions() {
   optionsLoading.value = true
   periodError.value = ''
   try {
-    const rows = await fetchPeriodOptions(entity.value)
+    const [rows, balanceRows] = await Promise.all([
+      fetchPeriodOptions(entity.value),
+      fetchBalancePeriodOptions(entity.value).catch(() => []),
+    ])
     analysisPeriodOptions.value = optionsForScope(rows, 'analysis', false)
+    balancePeriodOptions.value = optionsForScope(balanceRows, 'balance', false)
     planPeriodOptions.value = optionsForScope(rows, 'effectiveness', false)
     const trendDates = Array.from(new Set(
       rows.filter((row) => row.scope === 'trend' && row.periodDate).map((row) => row.periodDate),
@@ -244,6 +254,7 @@ async function loadPeriodOptions() {
     if (!rows.length) periodError.value = '暂无可用期次数据'
   } catch (ex) {
     analysisPeriodOptions.value = []
+    balancePeriodOptions.value = []
     planPeriodOptions.value = []
     TREND_RANGE_OPTIONS.value = []
     periodError.value = ex instanceof Error ? ex.message : '加载期次列表失败'

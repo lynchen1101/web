@@ -151,7 +151,8 @@ import MiniBars from './MiniBars.vue'
 import SectionTitle from './SectionTitle.vue'
 import { fmtInt, parseNullableNumber, parseNumber } from '../calc'
 import { usePagination } from '../usePagination'
-import { fetchBalanceAnalysis } from '../mpsApi'
+import { fetchBalanceAnalysisData, fetchBalanceProjects } from '../mpsApi'
+import { buildBalanceResponse } from '../balanceAdapter'
 import { showMpsToast } from '../toast'
 import { toKpiItem, type MpsBalanceResponse } from '../apiTypes'
 import type { KpiItem, MpsEntity } from '../types'
@@ -277,7 +278,16 @@ async function load() {
   emit('loading', true)
   error.value = ''
   try {
-    const data = await fetchBalanceAnalysis(props.entity, props.period)
+    const [analysisRows, projectRows] = await Promise.all([
+      fetchBalanceAnalysisData(props.entity, props.period),
+      fetchBalanceProjects(props.entity, props.period),
+    ])
+    const data = buildBalanceResponse({
+      analysisRows,
+      projectRows,
+      entity: props.entity,
+      period: props.period,
+    })
     response.value = data
     emit('loaded', data.updatedAt ?? '')
   } catch (ex) {

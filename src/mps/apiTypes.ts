@@ -73,6 +73,36 @@ export interface MpsBalanceResponse {
   projectRows: MpsBalanceProjectApi[]
 }
 
+export interface MpsOperationAnalysisDataApi {
+  indicator_item_sort?: number | string | null
+  analysis_object_code?: string | null
+  analysis_object_name?: string | null
+  indicator_item_code?: string | null
+  indicator_item_name?: string | null
+  indicator_item_qty?: number | string | null
+  indicator_item_ratio?: number | string | null
+  period_start_date?: string | null
+  last_update_date?: string | null
+}
+
+export interface MpsOperationBalanceProjectApi {
+  project_code?: string | null
+  planner_code?: string | null
+  planner_name?: string | null
+  material_count?: number | string | null
+  total_w4?: number | string | null
+  w1?: number | string | null
+  w2?: number | string | null
+  w3?: number | string | null
+  w4?: number | string | null
+  peak_share?: number | string | null
+  peak_ratio?: number | string | null
+  empty_weeks?: number | string | null
+  balance_rate?: number | string | null
+  grade?: string | null
+  last_update_date?: string | null
+}
+
 export interface MpsTrendResponse {
   id: number
   entity: string
