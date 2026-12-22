@@ -53,7 +53,7 @@ export default defineConfig({
       ? undefined
       : {
           '/api': {
-            target: 'http://172.16.0.4:30549',
+            target: process.env.VITE_API_TARGET || 'http://172.16.0.4:30549',
             configure(proxy) {
               proxy.on('proxyReq', (proxyReq) => {
                 proxyReq.removeHeader('origin')

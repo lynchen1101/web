@@ -21,6 +21,7 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', component: Login },
+    { path: '/ask', component: () => import('./pages/AskData.vue') },
     { path: '/mps', component: MpsReport },
     { path: '/operations/:id(\\d+)', component: () => import('./pages/OperationsReport.vue') },
     { path: '/material', component: MaterialReport },

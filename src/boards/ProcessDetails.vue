@@ -54,7 +54,7 @@ function sort(key: string) {
       </table>
     </div>
     <p v-else class="muted">暂无明细数据</p>
-    <p v-if="total" class="muted">合计（{{ total.attrs.groups }} 个维度组合）工单数 {{ numberText(total.metric_num2) }} · 齐套数 {{ numberText(total.metric_text) }} · 齐套率 {{ numberText(total.metric_num) }}%</p>
+    <p v-if="total" class="muted">合计工单数 {{ numberText(total.metric_num2) }} · 齐套数 {{ numberText(total.metric_text) }} · 齐套率 {{ numberText(total.metric_num) }}%</p>
     <n-pagination v-if="records.length > 50" v-model:page="page" v-model:page-size="size" :item-count="records.length" show-size-picker :page-sizes="[50,100,200]" />
   </section>
 </template>

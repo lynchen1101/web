@@ -29,10 +29,9 @@ export function normalize(records: Attrs[]) {
 
 type Field = [key: string, label: string, attr?: string]
 const filters: Record<Tab, Field[]> = {
-  completion: [['supply_org','供应组织','supplyOrg'],['organization_code','组织 CODE','org'],['project','项目'],['planner','计划员 AD']],
-  kitting: [['scheme','筛选方案'],['kit_type','齐套类型','kitType'],['factory','计划工厂'],['done_status','完工状态','done'],
-    ['feed_status','投料状态','feed'],['overdue_flag','是否过期','overdue'],['project','项目'],['planner','计划员 AD'],
-    ['plan_group','加工计划小组','group'],['wo_type','ERP 工单类型','woType'],['clazz','分类']],
+  completion: [['organization_code','组织 CODE','org'],['planner','计划员 AD']],
+  kitting: [['organization_code','组织 CODE','org'],['planner','计划员 AD'],['wo_type','工单类型','woType'],
+    ['done_status','完工状态','done'],['feed_status','投料状态','feed'],['overdue_flag','是否过期','overdue']],
   change: [['org_year','组织/年','orgYear'],['project','项目'],['factory','工厂']],
   wip: [['planning_period_code','期次','period'],['factory','工厂'],['project','项目']],
   unfinished: [['factory','工厂'],['project','项目'],['wo_type','工单类型','woType'],['wo_subtype','工单小类','woSubtype'],
@@ -46,7 +45,7 @@ export function filterOptions(tab: Tab, rows: Row[]) {
     if (key === 'planning_period_code') values.add('D-202612090001')
     for (const row of rows) {
       let value = row.attrs[attr]
-      if (key === 'organization_code') value ||= row.organization_code
+      if (key === 'organization_code') value ||= row.attrs.org || row.organization_code
       if (row.grain === 'heat' && row.series_key === attr) value = row.metric_text
       if (row.grain === 'stack' && key === 'factory') value = row.bucket_key
       if (value != null && value !== '' && value !== '合计' && value !== '全部') values.add(String(value))
@@ -63,10 +62,10 @@ const metrics: Record<Tab, Field[]> = {
   unfinished: [['open','未完工工单份数'],['overdue','过期工单数'],['overdue_unfed','过期未开工'],['week_open','本周未完工'],['factories','覆盖工厂数']],
 }
 export const columns: Record<Tab, Field[]> = {
-  completion: [['org','组织 CODE'],['project','项目'],['vendor','供应商'],['wo','工单号'],['item','装配件编码'],['planner','计划员 AD'],
-    ['qty','工单初始数量'],['done','已完工数量'],['status','工单状态'],['planEnd','计划完成时间'],['finish','完工时间']],
-  kitting: [['factory','计划工厂'],['project','项目'],['planner','计划员 AD'],['woType','工单类型'],['clazz','分类'],['done','完工状态'],
-    ['feed','投料状态'],['overdue','是否过期'],['orders','工单数'],['kits','齐套数'],['rate','齐套率']],
+  completion: [['org','组织 CODE'],['wo','工单号'],['item','装配件编码'],['planner','计划员 AD'],
+    ['qty','工单数量'],['done','已完工数量'],['status','工单状态'],['planEnd','计划完工日期'],['finish','完工时间']],
+  kitting: [['org','组织 CODE'],['wo','工单号'],['item','装配件编码'],['planner','计划员 AD'],['woType','工单类型'],
+    ['done','完工状态'],['feed','投料状态'],['overdue','是否过期'],['kit','齐套状态'],['planEnd','计划完工日期']],
   change: [],
   wip: [['factory','工厂'],['project','项目'],['metric','指标'],['total','总数'],['s1','延期1天'],['s2','延期2天'],['s3','延期3天'],
     ['s3p','延期大于3天'],['sUnlisted','未列期数'],['f0','未完工数量'],['f1','延期1天'],['f2','延期2天'],['f3','延期3天'],['f3p','延期大于3天'],['fUnlisted','未列期数']],
@@ -81,7 +80,7 @@ export function processSummary(tab: Tab, rows: Row[]) {
   const cards = metrics[tab].map(([key, label, unit]) => {
     const row = kpi.get(key)
     const value = row?.metric_num == null ? '—' : numberText(row.metric_num) + (unit ?? '')
-    const hint = tab === 'completion' && unit && row ? `${numberText(row.metric_num2)} / ${row.metric_text}` : row?.attrs.sub
+    const hint = tab === 'completion' && unit && row ? `${numberText(row.metric_num2)} / ${numberText(row.metric_text)}` : row?.attrs.sub
     return { label: tab === 'wip' && row?.metric_text || label, value, hint }
   })
   const charts: Chart[] = []
@@ -91,11 +90,11 @@ export function processSummary(tab: Tab, rows: Row[]) {
   const legend = { type: 'scroll', top: 0 }
   if (tab === 'completion') {
     const count = of('trend','count_rate')
-    if (count.length) charts.push({ title:'完工率趋势', option: {
-      legend, xAxis: category(count), yAxis: percent,
+    if (count.length) charts.push({ title:'完工率趋势（累计）', option: {
+      legend, xAxis: category(count), yAxis: { type:'value', axisLabel: { formatter: '{value}%' } },
       series: [
-        { name:'工单个数完工率', type:'bar', barMaxWidth:24, data:values(count) },
-        { name:'工单数量完工率', type:'line', data:values(of('trend','qty_rate')) },
+        { name:'工单个数完工率', type:'line', smooth:true, data:values(count) },
+        { name:'工单数量完工率', type:'line', smooth:true, data:values(of('trend','qty_rate')) },
       ],
     } })
   }

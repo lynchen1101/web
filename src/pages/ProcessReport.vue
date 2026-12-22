@@ -16,8 +16,20 @@ const tab = computed<Tab>(() => {
   const key = String(route.query.tab ?? '').replace(/\.html$/, '')
   return Object.hasOwn(tabs,key) ? key as Tab : 'completion'
 })
-const defaultDates = { start_date:'2026-11-01', end_date:'2027-02-06' }
+const fallbackDates = { start_date:'2026-11-01', end_date:'2027-02-06' }
 const filters = ref<Record<string,string>>({})
+function isoDate(value: Date) {
+  const month = String(value.getMonth() + 1).padStart(2, '0')
+  const day = String(value.getDate()).padStart(2, '0')
+  return `${value.getFullYear()}-${month}-${day}`
+}
+function defaultDates(current: Tab) {
+  if (current !== 'completion') return fallbackDates
+  const end = new Date()
+  const start = new Date(end)
+  start.setDate(start.getDate() - 59)
+  return { start_date: isoDate(start), end_date: isoDate(end) }
+}
 const options = shallowRef<ReturnType<typeof filterOptions>>([])
 const rows = shallowRef<Row[]>([])
 const loading = ref(false)
@@ -47,15 +59,15 @@ async function load(refresh = false) {
   }
 }
 function reset() {
-  filters.value = { ...defaultDates }
+  filters.value = { ...defaultDates(tab.value) }
   void load(true)
 }
 watch(tab, current => {
   rows.value = []
   options.value = filterOptions(current, [])
   filters.value = {
-    start_date:String(route.query.start_date || defaultDates.start_date),
-    end_date:String(route.query.end_date || defaultDates.end_date),
+    start_date:String(route.query.start_date || defaultDates(current).start_date),
+    end_date:String(route.query.end_date || defaultDates(current).end_date),
   }
   void load(true)
 }, { immediate:true })

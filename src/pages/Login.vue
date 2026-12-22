@@ -19,7 +19,7 @@ async function submit() {
   try {
     login(remember.value)
     const target = route.query.redirect
-    const safe = typeof target === 'string' && /^\/(reports|mps|material|process|(?:operations|designer|preview)\/\d+)(?:[?#]|$)/.test(target)
+    const safe = typeof target === 'string' && /^\/(reports|mps|material|process|ask|(?:operations|designer|preview)\/\d+)(?:[?#]|$)/.test(target)
     await router.replace(safe ? target : await homePath())
   } catch {
     error.value = '无法进入平台，请检查浏览器是否允许本地存储'

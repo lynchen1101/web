@@ -12,6 +12,7 @@ const collapsed = ref(false)
 const operations = ref('')
 const leaving = ref(false)
 const links = computed(() => [
+  { label: '智能问数', to: '/ask', icon: 'M5 6h14M5 12h9M5 18h6m8-8 2 2 4-4' },
   { label: '运营一致性报表', to: operations.value, icon: 'M4 5h16M4 11h9M4 17h6m4-1 3 3 5-6' },
   { label: '主计划运营指标', to: '/mps', icon: 'M4 19V10m5 9V4m5 15v-7m5 7V7' },
   { label: 'MRP 运营指标', to: '/material', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' },
@@ -19,7 +20,7 @@ const links = computed(() => [
   { label: '报表管理', to: '/reports', icon: 'M3 4h18v16H3zM3 9h18M9 9v11' },
 ].filter(item => item.to))
 const section = computed(() => links.value.find(item => route.path === item.to)?.label ||
-  (route.path.startsWith('/designer/') ? '报表设计' : route.path.startsWith('/operations/') ? '运营一致性报表' : '报表预览'))
+  (route.path.startsWith('/designer/') ? '报表设计' : route.path.startsWith('/operations/') ? '运营一致性报表' : route.path === '/ask' ? '智能问数' : '报表预览'))
 
 watch(() => route.path, async path => {
   collapsed.value = path.startsWith('/designer/') || window.innerWidth < 540
