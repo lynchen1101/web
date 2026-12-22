@@ -38,7 +38,6 @@
         <div class="topbar">
           <span class="lead-title">物料计划准确率</span>
           <div class="center">
-            <span class="status">正常</span>
             <span class="value">{{ kpiDisplay ?? '-' }}</span>
           </div>
           <span class="meta">{{ dimension }} 维度 · {{ dimensionPointCount }}个日期点</span>

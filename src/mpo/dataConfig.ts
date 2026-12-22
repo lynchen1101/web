@@ -4,15 +4,21 @@
  */
 export const MpoDataConfig = {
   datasets: {
-    /** mrp_pr_release_rate · themetis_data.mrp_business_pr_release_rate */
+    /** mrp_pr_release_rate · line_point / top / bar_h_point */
     pr: 7,
     /** mrp_pr_release_rate_orgs · 组织值通常为 `1` / `2`，不是 CN01 */
     pr_orgs: 196,
-    /** mpo_forecast_release · themetis_data.jit_dun_demand_plan_qty_adj_detail（SQL 聚合 lv1/lv2/lv3） */
+    /** mrp_pr_release_rate_planner_trend · multi_point */
+    pr_planner_trend: 296,
+    /** mpo_forecast_release · LV1 期次折线（release_rate 在 SQL） */
     forecast: 8,
-    /** 组织下拉 · 同上表（与 call_orgs 同数据集 ID） */
-    forecast_orgs: 204,
-    /** jit_call_release_rate · themetis_data.jit_dun_demand_plan_qty_adj_detail */
+    /** mpo_forecast_release_lv2 · 参数 planning_period_code */
+    forecast_lv2: 297,
+    /** mpo_forecast_release_lv3 · 参数 planning_period_code */
+    forecast_lv3: 298,
+    /** 组织下拉 · 同上表 */
+    forecast_orgs: 281,
+    /** jit_call_release_rate · themetis_data.jit_dun_demand_plan_qty_adj_detail（SQL 聚合 period/day） */
     call: 9,
     /** jit_call_release_rate_orgs */
     call_orgs: 204,

@@ -93,6 +93,7 @@ export type BoardSpec = {
   title: string
   kpi: string
   meta?: string
+  hideStatus?: boolean
   topLabel?: string
   topStack?: boolean
   topDash?: boolean
@@ -135,6 +136,7 @@ export function buildPrBoard(rows: GrainRow[]): BoardSpec {
   return {
     title: 'PR直接释放率',
     kpi: fmtPctNum(kpiVal, 1),
+    hideStatus: true,
     meta: weeks.length + '个期次 · ' + fmtInt(prTotal) + '条建议 PR',
     topLabel: 'TOP3 计划员 · 区间',
     topStack: true,

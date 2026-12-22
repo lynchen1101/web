@@ -1,8 +1,8 @@
 import type { BoardSpec } from './boardAssemblerPr'
-import type { CallModeSet } from './callReleaseAdapter'
+import { callPeriodSelectOptions, callResolveChart, type CallModeSet } from './callReleaseAdapter'
 
 const CALL_RULES = [
-  '模式：DUN-WEEK 与 DUN-DAY 分别统计，切换后按各自叫料期次计算，规则完全一致',
+  '模式：DUN-WEEK 按期次汇总；DUN-DAY 期次下拉选定后，折线仅展示该期次 bucket_from_date 起止日内日度点',
   '直接释放：料号在该叫料期次下所有分桶「原始需求量 = 调整后需求量」→ 是，任一不等 → 否',
   '料号总数 = 该期次全量料号数；直接释放料号数 = 是否直接释放为「是」的料号数',
   '料号级直接释放率 = 直接释放料号数 ÷ 料号总数',
@@ -13,8 +13,9 @@ function escHtml(s: string) {
 }
 
 export function buildCallToolsHtml(mode: string, set: CallModeSet | undefined) {
-  const n = set?.categories.length || 0
-  const opts = (set?.categories || [])
+  const periodList = callPeriodSelectOptions(set)
+  const n = periodList.length
+  const opts = periodList
     .map((c, i) => {
       const selected = i === n - 1 ? ' selected' : ''
       return `<option value="${escHtml(c)}"${selected}>${escHtml(c)}</option>`
@@ -31,7 +32,11 @@ export function buildCallToolsHtml(mode: string, set: CallModeSet | undefined) {
   )
 }
 
-export function buildCallBoard(sets: Record<string, CallModeSet>, mode = 'DUN-WEEK'): BoardSpec & { callSets: Record<string, CallModeSet> } {
+export function buildCallBoard(
+  sets: Record<string, CallModeSet>,
+  mode: 'DUN-WEEK' | 'DUN-DAY' = 'DUN-WEEK',
+  periodCode = '',
+): BoardSpec & { callSets: Record<string, CallModeSet> } {
   const row = sets[mode] || sets['DUN-WEEK'] || Object.values(sets)[0]
   if (!row) {
     return {
@@ -42,6 +47,11 @@ export function buildCallBoard(sets: Record<string, CallModeSet>, mode = 'DUN-WE
       callSets: sets,
     }
   }
+  const period =
+    periodCode && row.periodCategories.includes(periodCode)
+      ? periodCode
+      : row.periodCategories[row.periodCategories.length - 1] || ''
+  const slice = callResolveChart(row, mode, period)
   return {
     title: '叫料计划直接释放率',
     kpi: row.kpi,
@@ -54,10 +64,10 @@ export function buildCallBoard(sets: Record<string, CallModeSet>, mode = 'DUN-WE
         rules: CALL_RULES,
         chart: {
           name: '直接释放率',
-          categories: row.categories,
-          data: row.data.map((v) => (v == null ? 0 : v)),
-          min: row.min,
-          max: row.max,
+          categories: slice.categories,
+          data: slice.data.map((v) => (v == null ? 0 : v)),
+          min: slice.min,
+          max: slice.max,
           color: '#3dd68c',
         },
       },
@@ -66,9 +76,15 @@ export function buildCallBoard(sets: Record<string, CallModeSet>, mode = 'DUN-WE
 }
 
 export function callKpiMetaForPeriod(set: CallModeSet, periodCode: string) {
-  const idx = set.categories.indexOf(periodCode)
+  const periods = callPeriodSelectOptions(set)
+  const idx = periods.indexOf(periodCode)
   if (idx < 0) return { kpi: set.kpi, meta: set.meta }
-  const rate = set.data[idx]
+  const periodRates = periods.map((p, i) => {
+    const tot = set.periodTotals[i]
+    if (!tot?.total) return null
+    return Math.round((tot.direct / tot.total) * 10000) / 100
+  })
+  const rate = periodRates[idx]
   const tot = set.periodTotals[idx]
   if (!tot || !tot.total) {
     return { kpi: '—', meta: `${set.meta.split(' · ')[0] || ''} · ${periodCode} · —` }

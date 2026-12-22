@@ -4,7 +4,6 @@
       <div class="topbar">
         <span>{{ title }}</span>
         <div class="center">
-          <span class="status">正常</span>
           <span class="value">—</span>
         </div>
         <span class="meta">加载中</span>

@@ -3,7 +3,14 @@ import * as echarts from 'echarts'
 import { api } from '../api'
 import { buildCallBoard, callKpiMetaForPeriod } from './boardAssemblerCall'
 import { chartOption } from './boardPanel'
-import { callSetsFromDetailRows, type CallModeSet } from './callReleaseAdapter'
+import {
+  callModeHasChartData,
+  callModeHasPeriodData,
+  callPeriodSelectOptions,
+  callResolveChart,
+  callSetsFromDetailRows,
+  type CallModeSet,
+} from './callReleaseAdapter'
 import { MpoDataConfig } from './dataConfig'
 import { mpoPrDefaultRange } from './mpoPrDateDefaults'
 import { queryParamsFromSearch } from './queryParams'
@@ -40,7 +47,20 @@ export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
   const periodOptions = ref<string[]>([])
 
   function currentSet() {
-    return sets[mode.value] || sets['DUN-WEEK']
+    return sets[mode.value] ?? sets['DUN-WEEK'] ?? sets['DUN-DAY']
+  }
+
+  /** 仅查询完成后：默认 DUN-WEEK 无数据时自动切到有数据的模式，手动切换模式不调用 */
+  function syncModeToAvailableData() {
+    if (callModeHasPeriodData(sets[mode.value]) || callModeHasChartData(sets[mode.value])) return
+    const alt: (typeof MODES)[number] = mode.value === 'DUN-WEEK' ? 'DUN-DAY' : 'DUN-WEEK'
+    if (callModeHasPeriodData(sets[alt]) || callModeHasChartData(sets[alt])) mode.value = alt
+  }
+
+  function modeHasAnyData(m: (typeof MODES)[number]) {
+    const s = sets[m]
+    const period = m === mode.value ? periodCode.value : callPeriodSelectOptions(s).at(-1) || ''
+    return callModeHasPeriodData(s) || callModeHasChartData(s, m, period)
   }
 
   function disposeChart() {
@@ -60,10 +80,11 @@ export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
 
   function applyHead() {
     const set = currentSet()
-    periodOptions.value = set?.categories || []
+    const periods = callPeriodSelectOptions(set)
+    periodOptions.value = periods
     if (!set) return
-    if (!set.categories.includes(periodCode.value)) {
-      periodCode.value = set.categories[set.categories.length - 1] || ''
+    if (!periods.length || !periods.includes(periodCode.value)) {
+      periodCode.value = periods[periods.length - 1] || ''
     }
     const head = callKpiMetaForPeriod(set, periodCode.value)
     kpi.value = head.kpi
@@ -77,14 +98,21 @@ export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
   async function paint() {
     const painting = mode.value
     const set = currentSet()
-    const spec = buildCallBoard(sets, painting)
-    rules.value = spec.charts?.[0]?.rules || []
     applyHead()
-    empty.value = !set?.categories.length
-    if (!set?.categories.length) {
+    const spec = buildCallBoard(sets, painting, periodCode.value)
+    rules.value = spec.charts?.[0]?.rules || []
+    const chartSlice = callResolveChart(set, painting, periodCode.value)
+    const hasData = modeHasAnyData(painting)
+    empty.value = !hasData
+    if (!chartSlice.categories.length) {
       trendChart?.clear()
       chartsHaveData.value = false
-      statusHint.value = `当前日期区间与组织下无 ${painting} 叫料释放率数据` + scopeHint()
+      if (!hasData) {
+        statusHint.value = `当前日期区间与组织下无 ${painting} 叫料释放率数据` + scopeHint()
+        return
+      }
+      chartError.value = ''
+      statusHint.value = `已加载期次 ${callPeriodSelectOptions(set).length} 个 · ${painting} 折线无日度点` + scopeHint()
       return
     }
     await nextTick()
@@ -106,7 +134,14 @@ export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
     trendChart.setOption(chartOption(chart), true)
     chartsHaveData.value = true
     chartError.value = ''
-    statusHint.value = `已加载 ${set.categories.length} 个叫料期次 · ${painting}` + scopeHint()
+    const periodCount = set.periodCategories?.length || 0
+    const chartPoints = chartSlice.categories.length
+    const span = chartSlice.spanLabel ? ` · ${chartSlice.spanLabel}` : ''
+    const pointLabel =
+      painting === 'DUN-DAY'
+        ? `期次 ${periodCode.value}${span} · ${chartPoints} 个日度点`
+        : `${periodCount} 个叫料期次`
+    statusHint.value = `已加载 ${pointLabel} · ${painting}` + scopeHint()
   }
 
   async function loadBoard() {
@@ -130,10 +165,15 @@ export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
         orgChoices.value = [...new Set([...orgChoices.value, ...extra])].sort((a, b) => a.localeCompare(b))
       }
       sets = callSetsFromDetailRows(rows || [])
+      syncModeToAvailableData()
+      applyHead()
       await paint()
       if (seq === loadSeq && truncated) statusHint.value += ' · 结果被截断'
     } catch (error) {
       if (seq !== loadSeq) return
+      sets = {}
+      periodOptions.value = []
+      periodCode.value = ''
       empty.value = true
       statusHint.value = '加载失败：' + (error instanceof Error ? error.message : String(error))
       chartError.value = statusHint.value
@@ -149,12 +189,13 @@ export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
   function setMode(next: (typeof MODES)[number]) {
     if (mode.value === next) return
     mode.value = next
-    periodCode.value = ''
+    applyHead()
     void paint()
   }
 
   function onPeriodChange() {
     applyHead()
+    void paint()
   }
 
   async function loadOrgChoices() {

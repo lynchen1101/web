@@ -835,7 +835,7 @@ function mpoFulfillMockRows(trend: number[]) {
 /** 物料计划辅助数据集（组织列表、期次元数据等） */
 function mpoAuxRows(id: number): Record<string, unknown>[] | null {
   if (id === 195) return mrpJitOkPeriodAuxRows()
-  if ([196, 204, 239, 249].includes(id)) {
+  if ([196, 204, 239, 249, 281].includes(id)) {
     return MPO_ORG_CODES.map((organization_code) => ({ organization_code }))
   }
   return null
@@ -968,45 +968,7 @@ function boardRows(id: number) {
       ])
     })
   }
-  if (id === 8) {
-    return MPO_ORG_CODES.flatMap((organization_code, oi) =>
-      trend.flatMap((v, i) => {
-        const period_code = `W-202612${String(10 + i).padStart(2, '0')}`
-        const scale = 1 - oi * 0.08
-        const total_cnt = Math.round((16500 + i * 20) * scale)
-        const direct_cnt = Math.round(total_cnt * (v / 100))
-        return [
-          {
-            grain: 'lv1',
-            period_code,
-            organization_code,
-            dim_key: 'all',
-            dim_label: '全部',
-            total_cnt,
-            direct_cnt,
-          },
-          ...['结构件', '镜头模组', 'PCB'].map((dim, j) => ({
-            grain: 'lv2',
-            period_code,
-            organization_code,
-            dim_key: dim,
-            dim_label: dim,
-            total_cnt: Math.round(total_cnt / 3),
-            direct_cnt: Math.max(0, Math.round(direct_cnt / 3) - j * 15),
-          })),
-          ...['1·结构件', '2·镜头模组', '3·PCB'].map((dim, j) => ({
-            grain: 'lv3',
-            period_code,
-            organization_code,
-            dim_key: dim,
-            dim_label: dim,
-            total_cnt: Math.round(total_cnt / 4),
-            direct_cnt: Math.max(0, Math.round(direct_cnt / 4) - j * 20),
-          })),
-        ]
-      }),
-    )
-  }
+  if (id === 8) return []
   if (id === 9) {
     const rows: Record<string, unknown>[] = []
     trend.forEach((v, i) => {
@@ -1027,30 +989,6 @@ function boardRows(id: number) {
   }
   if (id === 11) return mpoWaveMockRows(trend)
   return []
-}
-
-/** 预测 mock：全部组织时合并各组织的 lv1 期次汇总，避免前端重复计数 */
-function aggregateForecastMockLv1(rows: Record<string, unknown>[]) {
-  const lv1ByPeriod = new Map<string, Record<string, unknown>>()
-  const rest: Record<string, unknown>[] = []
-  rows.forEach((r) => {
-    if (r.grain === 'lv1') {
-      const period = String(r.period_code || '')
-      const cur = lv1ByPeriod.get(period)
-      if (!cur) {
-        lv1ByPeriod.set(period, { ...r, organization_code: '' })
-        return
-      }
-      cur.total_cnt = (Number(cur.total_cnt) || 0) + (Number(r.total_cnt) || 0)
-      cur.direct_cnt = (Number(cur.direct_cnt) || 0) + (Number(r.direct_cnt) || 0)
-      return
-    }
-    rest.push(r)
-  })
-  if (!lv1ByPeriod.size) return rows
-  const firstOrg = String(rows[0]?.organization_code || MPO_ORG_CODES[0] || '')
-  const lv2lv3 = rest.filter((r) => String(r.organization_code || '') === firstOrg)
-  return [...lv1ByPeriod.values(), ...lv2lv3]
 }
 
 function periodCodeToYmd(code: string): string | null {
@@ -1101,26 +1039,9 @@ function applyMpoRunBodyFilter(id: number, rows: Record<string, unknown>[], body
       }
     }
 
-    if (id === 8 && (start || end)) {
-      const ps = periodCodeToYmd(String(r.period_code || '').replace(/^W-/, 'DUN-W'))
-      if (!ps) {
-        const m = String(r.period_code || '').match(/(\d{8})/)
-        if (m) {
-          const s = m[1]
-          const d = `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`
-          if (start && d < start) return false
-          if (end && d > end) return false
-        }
-      } else {
-        if (start && ps < start) return false
-        if (end && ps > end) return false
-      }
-    }
-
     return true
   })
 
-  if (id === 8 && !org) return aggregateForecastMockLv1(filtered)
   return filtered
 }
 

@@ -4,9 +4,10 @@ import { api } from '../api'
 import { MpoDataConfig } from './dataConfig'
 import {
   buildForecastDashboard,
-  forecastPeriodCodes,
-  mapForecastRow,
-  type ForecastAgg,
+  mapForecastBarRow,
+  mapForecastLv1Row,
+  type ForecastBarRow,
+  type ForecastLv1Row,
   type ForecastMode,
 } from './forecastReleaseAdapter'
 import { mpoPrDefaultRange } from './mpoPrDateDefaults'
@@ -14,9 +15,13 @@ import { queryParamsFromSearch } from './queryParams'
 import { waitForChartLayout } from './waitChartLayout'
 import { mpoEchartsBase } from './mpoEchartsHub'
 
+const VISIBLE_BAR_ROWS = 10
+const BAR_ROW_HEIGHT = 36
+
 export function useForecastRelease(opts: {
   trendEl: Ref<HTMLElement | null>
   barsEl: Ref<HTMLElement | null>
+  barScroll: Ref<HTMLElement | null>
   wrapTrend: Ref<HTMLElement | null>
   wrapBars: Ref<HTMLElement | null>
 }) {
@@ -30,7 +35,9 @@ export function useForecastRelease(opts: {
   const periodCode = ref('')
   const periodOptions = ref<string[]>([])
   const mode = ref<ForecastMode>('LV2')
-  const statusHint = ref('数据集 mpo_forecast_release · 表 themetis_data.jit_dun_demand_plan_qty_adj_detail')
+  const statusHint = ref(
+    'LV1 mpo_forecast_release · LV2/LV3 mpo_forecast_release_lv2/lv3 · 表 mrp_demand_plan_qty_adj_detail',
+  )
   const headEmpty = ref(false)
   const kpiDisplay = ref<string | null>(null)
   const metaText = ref('')
@@ -43,10 +50,13 @@ export function useForecastRelease(opts: {
   const skeleton = ref(true)
   const chartsHaveData = ref(false)
 
-  let aggRows: ForecastAgg[] = []
+  let lv1Rows: ForecastLv1Row[] = []
+  let barRows: ForecastBarRow[] = []
   let loadSeq = 0
+  let barLoadSeq = 0
   let trendChart: echarts.ECharts | null = null
   let barChart: echarts.ECharts | null = null
+  let barWheelCleanup: (() => void) | null = null
 
   function formatPct(v: number | null | undefined) {
     if (v === null || v === undefined || Number.isNaN(v)) return '—'
@@ -55,6 +65,12 @@ export function useForecastRelease(opts: {
 
   function fmtInt(n: number) {
     return Number(n).toLocaleString('en-US')
+  }
+
+  function filterBody(): Record<string, string> {
+    const body: Record<string, string> = { start_date: startDate.value, end_date: endDate.value }
+    if (orgCode.value) body.organization_code = orgCode.value
+    return body
   }
 
   function beginChartLoad() {
@@ -79,6 +95,8 @@ export function useForecastRelease(opts: {
   }
 
   function disposeCharts() {
+    barWheelCleanup?.()
+    barWheelCleanup = null
     trendChart?.dispose()
     barChart?.dispose()
     trendChart = null
@@ -118,27 +136,60 @@ export function useForecastRelease(opts: {
     return true
   }
 
-  function paint() {
-    const view = buildForecastDashboard(aggRows, periodCode.value, mode.value)
-    if (!view.periods.length) {
-      showChartError('当前日期区间与组织下无预测释放率数据')
-      return
+  type ForecastView = ReturnType<typeof buildForecastDashboard>
+
+  function applyBarChartScroll(barCount: number) {
+    const scroll = opts.barScroll.value
+    const inner = opts.barsEl.value
+    const wrap = opts.wrapBars.value
+    barWheelCleanup?.()
+    barWheelCleanup = null
+    const useScroll = barCount > VISIBLE_BAR_ROWS
+    const viewportH = VISIBLE_BAR_ROWS * BAR_ROW_HEIGHT + 28
+    const fullH = Math.max(barCount, 1) * BAR_ROW_HEIGHT + 24
+    if (scroll) {
+      scroll.style.overflowY = useScroll ? 'auto' : 'hidden'
+      scroll.style.maxHeight = useScroll ? `${viewportH}px` : ''
+      scroll.scrollTop = 0
     }
-    periodCode.value = view.period
-    periodOptions.value = view.periods.map((item) => item.code)
-    headEmpty.value = false
-    kpiDisplay.value = formatPct(view.kpi)
-    metaText.value = view.total
-      ? `${view.period} · ${fmtInt(view.direct)} / ${fmtInt(view.total)}个料号直接释放`
-      : `${view.period} · —`
-    periodCountLabel.value = `${view.periods.length}个期次`
-    barTitle.value = mode.value === 'LV3' ? 'LV3·组织品类' : 'LV2·按计划员'
-    const unit = mode.value === 'LV3' ? '个组织品类' : '位计划员'
-    barSub.value = `${view.period} · ${view.bars.length}${unit}（释放率升序）`
-    if (!trendChart || !barChart) {
-      chartError.value = '图表未初始化'
-      return
+    if (inner) inner.style.height = useScroll ? `${fullH}px` : ''
+    if (wrap) {
+      wrap.style.minHeight = useScroll ? `${viewportH}px` : ''
+      wrap.classList.toggle('chart-wrap--bar-scroll', useScroll)
     }
+    if (useScroll && scroll) {
+      const onWheel = (e: WheelEvent) => {
+        const canScroll = scroll.scrollHeight > scroll.clientHeight
+        if (!canScroll) return
+        scroll.scrollTop += e.deltaY
+        e.preventDefault()
+      }
+      scroll.addEventListener('wheel', onWheel, { passive: false })
+      barWheelCleanup = () => scroll.removeEventListener('wheel', onWheel)
+    }
+    return useScroll
+  }
+
+  function bindBarChartWheelToScroll() {
+    if (!barChart || !opts.barScroll.value) return
+    const scroll = opts.barScroll.value
+    if (scroll.scrollHeight <= scroll.clientHeight) return
+    const zr = barChart.getZr()
+    const onZrWheel = (e: { event: WheelEvent }) => {
+      const ev = e.event
+      scroll.scrollTop += ev.deltaY
+      ev.preventDefault()
+    }
+    zr.on('mousewheel', onZrWheel)
+    const prev = barWheelCleanup
+    barWheelCleanup = () => {
+      prev?.()
+      zr.off('mousewheel', onZrWheel)
+    }
+  }
+
+  function paintTrend(view: ForecastView) {
+    if (!trendChart) return
     const rates = view.periods.map((item) => item.rate).filter((v): v is number => v != null)
     const lo = rates.length ? Math.min(...rates) : 0
     const hi = rates.length ? Math.max(...rates) : 100
@@ -152,9 +203,7 @@ export function useForecastRelease(opts: {
       animationEasing: 'cubicOut' as const,
       animationEasingUpdate: 'cubicOut' as const,
     }
-    endChartLoad()
     trendChart.clear()
-    barChart.clear()
     trendChart.resize()
     trendChart.setOption(
       {
@@ -191,13 +240,10 @@ export function useForecastRelease(opts: {
             type: 'line',
             smooth: true,
             symbol: 'circle',
-            symbolSize: (_v: number, p: { name?: string }) => (p?.name === view.period ? 12 : 6),
+            symbolSize: 6,
             data: view.periods.map((item) => ({
               value: item.rate ?? 0,
-              itemStyle:
-                item.code === view.period
-                  ? { color: e.line, borderColor: '#e6ecf8', borderWidth: 1 }
-                  : { color: e.line },
+              itemStyle: { color: e.line },
             })),
             itemStyle: { color: e.line },
             lineStyle: { color: e.line, width: 2 },
@@ -207,9 +253,61 @@ export function useForecastRelease(opts: {
       },
       true,
     )
-    const h = Math.max(180, view.bars.length * 36 + 24)
-    if (opts.barsEl.value) opts.barsEl.value.style.height = `${h}px`
-    if (opts.wrapBars.value) opts.wrapBars.value.style.minHeight = `${h}px`
+  }
+
+  function paint(paintOpts?: { refreshTrend?: boolean }) {
+    const refreshTrend = paintOpts?.refreshTrend !== false
+    const view = buildForecastDashboard(lv1Rows, barRows, periodCode.value)
+    if (!view.periods.length) {
+      showChartError('当前日期区间与组织下无预测释放率数据')
+      return
+    }
+    periodOptions.value = view.periods.map((item) => item.code)
+    if (!view.periods.some((p) => p.code === periodCode.value)) {
+      periodCode.value = view.period
+    }
+    headEmpty.value = false
+    kpiDisplay.value = formatPct(view.kpi)
+    metaText.value = view.total
+      ? `${view.period} · ${fmtInt(view.direct)} / ${fmtInt(view.total)}个料号直接释放`
+      : `${view.period} · —`
+    periodCountLabel.value = `${view.periods.length}个期次`
+    barTitle.value = mode.value === 'LV3' ? 'LV3·组织品类' : 'LV2·按计划员'
+    const unit = mode.value === 'LV3' ? '个组织品类' : '位计划员'
+    const scrollHint =
+      view.bars.length > VISIBLE_BAR_ROWS
+        ? ` · 首屏${VISIBLE_BAR_ROWS}条，滚轮向下查看更多`
+        : ''
+    barSub.value = `${view.period} · ${view.bars.length}${unit}（释放率升序${scrollHint}）`
+    if (!trendChart || !barChart) {
+      chartError.value = '图表未初始化'
+      return
+    }
+    const e = mpoEchartsBase()
+    endChartLoad()
+    if (refreshTrend) paintTrend(view)
+    barChart.clear()
+    const n = view.bars.length
+    const h = Math.max(180, n * BAR_ROW_HEIGHT + 24)
+    const barScrollable = applyBarChartScroll(n)
+    if (!barScrollable) {
+      if (opts.barsEl.value) opts.barsEl.value.style.height = `${h}px`
+      if (opts.wrapBars.value) opts.wrapBars.value.style.minHeight = `${h}px`
+    }
+    const anim = barScrollable
+      ? {
+          animation: false,
+          animationDuration: 0,
+          animationDurationUpdate: 0,
+          stateAnimation: { duration: 0 },
+        }
+      : {
+          animation: true,
+          animationDuration: 420,
+          animationDurationUpdate: 420,
+          animationEasing: 'cubicOut' as const,
+          animationEasingUpdate: 'cubicOut' as const,
+        }
     barChart.resize()
     barChart.setOption(
       {
@@ -217,11 +315,12 @@ export function useForecastRelease(opts: {
         ...anim,
         grid: { left: 12, right: 56, top: 12, bottom: 8, containLabel: true },
         tooltip: {
-          trigger: 'axis',
+          trigger: 'item',
+          confine: true,
+          appendToBody: false,
           formatter(params: unknown) {
-            const list = Array.isArray(params) ? params : [params]
-            const item = list[0] as { dataIndex?: number }
-            const row = view.bars[item?.dataIndex ?? -1]
+            const p = (Array.isArray(params) ? params[0] : params) as { dataIndex?: number }
+            const row = view.bars[p?.dataIndex ?? -1]
             if (!row) return ''
             return `${row.label}<br/>${fmtInt(row.direct)} / ${fmtInt(row.total)}<br/>${formatPct(row.rate)}`
           },
@@ -247,6 +346,7 @@ export function useForecastRelease(opts: {
             data: view.bars.map((item) => item.rate ?? 0),
             barMaxWidth: 14,
             itemStyle: { color: e.bar, borderRadius: [0, 3, 3, 0] },
+            emphasis: { disabled: true },
             label: {
               show: true,
               position: 'right',
@@ -258,6 +358,7 @@ export function useForecastRelease(opts: {
       },
       true,
     )
+    if (barScrollable) bindBarChartWheelToScroll()
     chartsHaveData.value = true
   }
 
@@ -273,6 +374,24 @@ export function useForecastRelease(opts: {
     }
   }
 
+  async function loadBars() {
+    if (!periodCode.value) {
+      barRows = []
+      return
+    }
+    const seq = ++barLoadSeq
+    const ds =
+      mode.value === 'LV3' ? MpoDataConfig.datasets.forecast_lv3 : MpoDataConfig.datasets.forecast_lv2
+    if (!ds) throw new Error('缺少 forecast_lv2 / forecast_lv3 数据集 ID，请执行 register-mpo-datasets.mjs')
+    const body: Record<string, string> = {
+      ...filterBody(),
+      planning_period_code: periodCode.value,
+    }
+    const { rows } = await api.runDataset(ds, {}, body)
+    if (seq !== barLoadSeq) return
+    barRows = (rows || []).map((r) => mapForecastBarRow(r as Record<string, unknown>))
+  }
+
   async function loadRows() {
     if (!startDate.value || !endDate.value) {
       statusHint.value = '请先选择开始与结束日期'
@@ -285,22 +404,22 @@ export function useForecastRelease(opts: {
     const seq = ++loadSeq
     loading.value = true
     beginChartLoad()
-    statusHint.value = '正在拉取物料预测直接释放率…'
+    statusHint.value = '正在拉取 LV1 期次…'
     try {
-      const body: Record<string, string> = { start_date: startDate.value, end_date: endDate.value }
-      if (orgCode.value) body.organization_code = orgCode.value
-      const { rows, truncated } = await api.runDataset(MpoDataConfig.datasets.forecast, {}, body)
+      const { rows, truncated } = await api.runDataset(MpoDataConfig.datasets.forecast, {}, filterBody())
       if (seq !== loadSeq) return
-      let rawRows = (rows || []) as Record<string, unknown>[]
-      if (
-        orgCode.value &&
-        rawRows.some((r) => String(r.organization_code ?? '').trim())
-      ) {
-        rawRows = rawRows.filter((r) => String(r.organization_code ?? '').trim() === orgCode.value)
+      lv1Rows = (rows || []).map((r) => mapForecastLv1Row(r as Record<string, unknown>))
+      if (!lv1Rows.length) {
+        barRows = []
+        showChartError('当前日期区间与组织下无预测释放率数据')
+        return
       }
-      aggRows = rawRows.map((r) => mapForecastRow(r))
-      const codes = forecastPeriodCodes(aggRows)
-      if (!codes.includes(periodCode.value)) periodCode.value = codes[codes.length - 1] || ''
+      if (!lv1Rows.some((r) => r.periodCode === periodCode.value)) {
+        periodCode.value = lv1Rows[lv1Rows.length - 1]?.periodCode || ''
+      }
+      statusHint.value = `正在拉取 ${mode.value}…`
+      await loadBars()
+      if (seq !== loadSeq) return
       if (!(await ensureCharts())) {
         statusHint.value = '图表容器未就绪，请重试查询'
         chartError.value = '图表容器未就绪'
@@ -308,12 +427,13 @@ export function useForecastRelease(opts: {
       }
       paint()
       statusHint.value =
-        `已加载 ${codes.length} 个期次` +
+        `已加载 ${lv1Rows.length} 个期次 · ${mode.value} ${barRows.length} 行` +
         (orgCode.value ? ` · 组织 ${orgCode.value}` : ' · 全部组织') +
-        (truncated ? ' · 结果被截断' : '')
+        (truncated ? ' · LV1 结果被截断' : '')
     } catch (e) {
       if (seq !== loadSeq) return
-      aggRows = []
+      lv1Rows = []
+      barRows = []
       statusHint.value = '拉取失败：' + (e instanceof Error ? e.message : String(e))
       showChartError('无法拉取预测释放率数据')
     } finally {
@@ -324,19 +444,30 @@ export function useForecastRelease(opts: {
     }
   }
 
+  async function reloadBarsOnly() {
+    if (!lv1Rows.length || !periodCode.value) return
+    const seq = loadSeq
+    beginChartLoad()
+    try {
+      await loadBars()
+      if (seq !== loadSeq) return
+      if (!(await ensureCharts())) return
+      paint({ refreshTrend: false })
+    } catch (e) {
+      statusHint.value = '柱状图拉取失败：' + (e instanceof Error ? e.message : String(e))
+    } finally {
+      endChartLoad()
+    }
+  }
+
   function onPeriodChange() {
-    if (!aggRows.length) return
-    void ensureCharts().then((ok) => {
-      if (ok) paint()
-    })
+    void reloadBarsOnly()
   }
 
   function setMode(next: ForecastMode) {
     if (mode.value === next) return
     mode.value = next
-    void ensureCharts().then((ok) => {
-      if (ok) paint()
-    })
+    void reloadBarsOnly()
   }
 
   function onResize() {
@@ -352,6 +483,8 @@ export function useForecastRelease(opts: {
 
   onBeforeUnmount(() => {
     window.removeEventListener('resize', onResize)
+    barWheelCleanup?.()
+    barWheelCleanup = null
     disposeCharts()
   })
 

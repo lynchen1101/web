@@ -5,7 +5,7 @@ import { buildPrBoard, type BoardChartDef } from './boardAssemblerPr'
 import { chartOption } from './boardPanel'
 import { MpoDataConfig } from './dataConfig'
 import { mpoPrDefaultRange } from './mpoPrDateDefaults'
-import { prReleaseToGrainRows } from './prReleaseAdapter'
+import { mergePrReleaseGrainRows } from './prReleaseAdapter'
 import { queryParamsFromSearch } from './queryParams'
 import { waitForChartLayout } from './waitChartLayout'
 
@@ -110,15 +110,13 @@ export function usePrRelease(opts: {
     try {
       const body: Record<string, string> = { start_date: startDate.value, end_date: endDate.value }
       if (organizationCode.value) body.organization_code = organizationCode.value
-      const { rows } = await api.runDataset(MpoDataConfig.datasets.pr, {}, body)
+      const cfg = MpoDataConfig.datasets
+      const [summaryRes, trendRes] = await Promise.all([
+        api.runDataset(cfg.pr, {}, body),
+        api.runDataset(cfg.pr_planner_trend, {}, body),
+      ])
       if (seq !== loadSeq) return
-      const extra = (rows || [])
-        .map((row) => String((row as Record<string, unknown>).organization_code || '').trim())
-        .filter(Boolean)
-      if (extra.length) {
-        orgChoices.value = [...new Set([...orgChoices.value, ...extra])].sort((a, b) => a.localeCompare(b))
-      }
-      const spec = buildPrBoard(prReleaseToGrainRows(rows || []))
+      const spec = buildPrBoard(mergePrReleaseGrainRows(summaryRes.rows || [], trendRes.rows || []))
       const charts = spec.charts || []
       const hasTrend = Boolean(charts[0]?.chart?.categories?.length)
       empty.value = !hasTrend

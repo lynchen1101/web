@@ -16,6 +16,7 @@ const MPO_VUE_REDIRECTS: Record<string, string> = {
   '/material-plan-ops/fulfill.html': '/material-plan/fulfill',
   '/material-plan-ops/commit.html': '/material-plan/commit',
   '/material-plan-ops/manual-rp.html': '/material-plan/manual-rp',
+  '/material-plan-ops/urgent.html': '/material-plan/urgent',
 }
 
 function mpoVuePageRedirect(): Plugin {

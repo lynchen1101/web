@@ -18,7 +18,6 @@
         <div class="topbar">
           <span class="lead-title">叫料计划直接释放率</span>
           <div class="center">
-            <span class="status">正常</span>
             <span class="value">{{ kpi }}</span>
           </div>
           <span class="meta">{{ meta }}</span>

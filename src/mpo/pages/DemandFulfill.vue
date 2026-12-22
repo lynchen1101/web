@@ -10,7 +10,6 @@
         <div class="topbar">
           <span class="lead-title">物料需求满足率</span>
           <div class="center">
-            <span class="status">正常</span>
             <span class="value">{{ kpiDisplay ?? '—' }}</span>
           </div>
           <span class="meta">{{ metaText }}</span>
