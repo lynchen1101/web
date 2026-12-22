@@ -1,4 +1,4 @@
-import type { Category, Dataset, Datasource, PreviewResult, QueryResult, ReportDetail, ReportSummary, Template } from './types'
+import type { AskAnswer, AskMetric, Category, Dataset, Datasource, PreviewResult, QueryResult, ReportDetail, ReportSummary, Template } from './types'
 
 function readBody(text: string): { message?: string } | null {
   if (!text) return null
@@ -86,38 +86,11 @@ export const api = {
     request<Dataset>(`/api/datasets/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteDataset: (id: number) => request<void>(`/api/datasets/${id}`, { method: 'DELETE' }),
   askCatalog: () => request<{
-    metrics: Array<{
-      id: string
-      title: string
-      domain: string
-      certified: boolean
-      formula: string
-      reportName?: string
-      table?: string
-      sampleQuestions?: string[]
-    }>
+    metrics: AskMetric[]
     description?: string
   }>('/api/ask/catalog'),
   askData: (question: string) =>
-    request<{
-      queryId: string
-      question: string
-      matched: boolean
-      conclusion: string
-      formula?: string
-      period?: string
-      tenantId?: string
-      certified?: boolean
-      caveats?: string[]
-      sql?: string
-      columns?: string[]
-      rows?: Record<string, unknown>[]
-      rowCount?: number
-      truncated?: boolean
-      llmEnabled?: boolean
-      metric?: Record<string, unknown>
-      suggestions?: Array<Record<string, unknown>>
-    }>('/api/ask', {
+    request<AskAnswer>('/api/ask', {
       method: 'POST',
       body: JSON.stringify({ question }),
     }),

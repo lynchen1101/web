@@ -58,3 +58,34 @@ export interface PreviewResult {
   template: Template
   charts: ChartView[]
 }
+
+export interface AskMetric {
+  id: string
+  title: string
+  domain: string
+  certified: boolean
+  formula: string
+  reportName?: string
+  table?: string
+  sampleQuestions?: string[]
+}
+
+export interface AskAnswer {
+  queryId: string
+  question: string
+  matched: boolean
+  conclusion: string
+  formula?: string
+  period?: string
+  tenantId?: string
+  certified?: boolean
+  caveats?: string[]
+  sql?: string
+  columns?: string[]
+  rows?: Record<string, unknown>[]
+  rowCount?: number
+  truncated?: boolean
+  llmEnabled?: boolean
+  metric?: AskMetric
+  suggestions?: AskMetric[]
+}

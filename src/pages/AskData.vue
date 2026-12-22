@@ -1,37 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { api } from '../api'
-
-type MetricCard = {
-  id: string
-  title: string
-  domain: string
-  certified: boolean
-  formula: string
-  reportName?: string
-  table?: string
-  sampleQuestions?: string[]
-}
-
-type AskAnswer = {
-  queryId: string
-  question: string
-  matched: boolean
-  conclusion: string
-  formula?: string
-  period?: string
-  tenantId?: string
-  certified?: boolean
-  caveats?: string[]
-  sql?: string
-  columns?: string[]
-  rows?: Record<string, unknown>[]
-  rowCount?: number
-  truncated?: boolean
-  llmEnabled?: boolean
-  metric?: MetricCard
-  suggestions?: MetricCard[]
-}
+import type { AskAnswer, AskMetric } from '../types'
 
 type ChatItem = {
   role: 'user' | 'assistant'
@@ -40,7 +10,7 @@ type ChatItem = {
   error?: string
 }
 
-const catalog = ref<{ metrics: MetricCard[]; description?: string }>({ metrics: [] })
+const catalog = ref<{ metrics: AskMetric[]; description?: string }>({ metrics: [] })
 const question = ref('')
 const loading = ref(false)
 const messages = ref<ChatItem[]>([])
