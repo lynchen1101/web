@@ -19,7 +19,6 @@
         <div class="topbar">
           <span class="lead-title">物料承诺达成率</span>
           <div class="center">
-            <span class="status">正常</span>
             <span class="value">{{ kpiDisplay ?? '—' }}</span>
           </div>
           <span class="meta">{{ metaText }}</span>

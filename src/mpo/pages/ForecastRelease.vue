@@ -37,7 +37,6 @@
         <div class="topbar">
           <span class="lead-title">物料预测直接释放率</span>
           <div class="center">
-            <span class="status">正常</span>
             <span class="value">{{ kpiDisplay ?? '—' }}</span>
           </div>
           <span class="meta">{{ metaText }}</span>
@@ -109,7 +108,9 @@
         class="chart-wrap chart-wrap--bars"
         :class="{ 'is-skeleton': skeleton && !chartsHaveData, 'is-refresh': refreshing }"
       >
-        <div v-show="!chartError" ref="barsEl" class="mpo-bars-chart" />
+        <div ref="barScroll" class="chart-scroll">
+          <div v-show="!chartError" ref="barsEl" class="mpo-bars-chart" />
+        </div>
         <div class="chart-skel" aria-hidden="true">
           <div class="chart-skel-hbars">
             <div class="chart-skel-hbar" style="width: 78%" />
@@ -143,6 +144,7 @@ useMpoBoardPage(embed)
 
 const trendEl = ref<HTMLElement | null>(null)
 const barsEl = ref<HTMLElement | null>(null)
+const barScroll = ref<HTMLElement | null>(null)
 const wrapTrend = ref<HTMLElement | null>(null)
 const wrapBars = ref<HTMLElement | null>(null)
 
@@ -174,7 +176,7 @@ const {
   loadRows,
   onPeriodChange,
   setMode,
-} = useForecastRelease({ trendEl, barsEl, wrapTrend, wrapBars })
+} = useForecastRelease({ trendEl, barsEl, barScroll, wrapTrend, wrapBars })
 
 useMpoHubRefresh(() => loadRows())
 
@@ -224,5 +226,36 @@ function openPicker(id: string) {
   text-align: center;
   color: #8c9ab5;
   font-size: 13px;
+}
+
+.chart-wrap--bar-scroll {
+  overflow: hidden;
+}
+
+.chart-scroll {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  contain: paint;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 154, 181, 0.55) rgba(8, 14, 32, 0.35);
+}
+
+.chart-scroll .mpo-bars-chart {
+  min-height: 0;
+}
+
+.chart-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.chart-scroll::-webkit-scrollbar-track {
+  background: rgba(8, 14, 32, 0.35);
+  border-radius: 4px;
+}
+
+.chart-scroll::-webkit-scrollbar-thumb {
+  background: rgba(140, 154, 181, 0.45);
+  border-radius: 4px;
 }
 </style>

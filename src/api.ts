@@ -9,9 +9,12 @@ function readBody(text: string): { message?: string } | null {
   }
 }
 
+const apiOrigin = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') ?? ''
+
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
+  const response = await fetch(`${apiOrigin}${url}`, {
     ...options,
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
       ...(options?.headers ?? {}),
@@ -132,8 +135,9 @@ export const api = {
 }
 
 export async function downloadReport(id: number, kind: 'excel' | 'pdf' = 'excel', params: Record<string, string> = {}) {
-  const response = await fetch(`/api/reports/${id}/${kind === 'pdf' ? 'pdf' : 'export'}`, {
+  const response = await fetch(`${apiOrigin}/api/reports/${id}/${kind === 'pdf' ? 'pdf' : 'export'}`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ params }),
   })

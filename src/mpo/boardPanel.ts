@@ -347,7 +347,9 @@ export function mountBoard(root: HTMLElement, spec: BoardSpec): MountedBoard {
     root.innerHTML =
       '<section class="panel"><div class="topbar"><span>' +
       next.title +
-      '</span><div class="center"><span class="status">正常</span><span class="value">' +
+      '</span><div class="center">' +
+      (next.hideStatus ? '' : '<span class="status">正常</span>') +
+      '<span class="value">' +
       next.kpi +
       '</span></div><span class="meta">' +
       (next.meta || '') +

@@ -8,23 +8,21 @@ export const FORECAST_RULES = [
   '示例：W-20261116 直接释放料号 16,364 / 料号总数 16,571 = 98.75%',
 ]
 
-export type ForecastAgg = {
-  grain: 'lv1' | 'lv2' | 'lv3'
+export type ForecastLv1Row = {
   periodCode: string
-  dimKey: string
-  dimLabel: string
-  total: number
   direct: number
-}
-
-export type ForecastBar = {
-  label: string
+  total: number
   rate: number | null
-  direct: number
-  total: number
 }
 
-export type ForecastPeriod = ForecastBar & { code: string }
+export type ForecastBarRow = {
+  label: string
+  direct: number
+  total: number
+  rate: number | null
+}
+
+export type ForecastPeriod = ForecastBarRow & { code: string }
 
 /** 料号在该期次下每一个分桶组织数量都等于调整后数量，才算直接释放 */
 export function materialIsDirect(buckets: Array<{ org: number; adj: number }>) {
@@ -36,52 +34,52 @@ export function releaseRate(direct: number, total: number): number | null {
   return Math.round((direct / total) * 10000) / 100
 }
 
-function periodSortKey(code: string) {
-  const m = String(code || '').match(/([0-9]{8})$/)
-  return m ? m[1] : code
+function numRate(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
 }
 
-export function mapForecastRow(r: Record<string, unknown>): ForecastAgg {
-  const grain = String(r.grain || '').trim()
+export function mapForecastLv1Row(r: Record<string, unknown>): ForecastLv1Row {
+  const direct = Number(r.direct_cnt) || 0
+  const total = Number(r.total_cnt) || 0
   return {
-    grain: grain === 'lv2' || grain === 'lv3' ? grain : 'lv1',
     periodCode: String(r.period_code || '').trim(),
-    dimKey: String(r.dim_key || '').trim(),
-    dimLabel: String(r.dim_label || r.dim_key || '').trim(),
-    total: Number(r.total_cnt) || 0,
-    direct: Number(r.direct_cnt) || 0,
+    direct,
+    total,
+    rate: numRate(r.release_rate) ?? releaseRate(direct, total),
   }
 }
 
-export function forecastPeriodCodes(rows: ForecastAgg[]) {
-  return [...new Set(rows.filter((r) => r.grain === 'lv1' && r.periodCode).map((r) => r.periodCode))].sort((a, b) =>
-    periodSortKey(a).localeCompare(periodSortKey(b)),
-  )
+export function mapForecastBarRow(r: Record<string, unknown>): ForecastBarRow {
+  const direct = Number(r.direct_cnt) || 0
+  const total = Number(r.total_cnt) || 0
+  const label = String(r.dim_label || r.dim_key || '').trim() || '未分类'
+  return {
+    label,
+    direct,
+    total,
+    rate: numRate(r.release_rate) ?? releaseRate(direct, total),
+  }
 }
 
-export function buildForecastDashboard(rows: ForecastAgg[], period: string, mode: ForecastMode) {
-  const periods: ForecastPeriod[] = forecastPeriodCodes(rows).map((code) => {
-    const hit = rows.find((r) => r.grain === 'lv1' && r.periodCode === code)
-    const direct = hit?.direct || 0
-    const total = hit?.total || 0
-    return { code, label: code, direct, total, rate: releaseRate(direct, total) }
-  })
-  const current = periods.find((p) => p.code === period) || periods[periods.length - 1]
-  const grain = mode === 'LV3' ? 'lv3' : 'lv2'
-  const bars: ForecastBar[] = rows
-    .filter((r) => r.grain === grain && r.periodCode === current?.code)
+/** 合并 LV1 期次与 SQL 已排序的柱状图行（仅拼 KPI / 默认期次） */
+export function buildForecastDashboard(
+  lv1: ForecastLv1Row[],
+  bars: ForecastBarRow[],
+  period: string,
+) {
+  const periods: ForecastPeriod[] = lv1
+    .filter((r) => r.periodCode)
     .map((r) => ({
-      label: r.dimLabel || r.dimKey || '未分类',
+      code: r.periodCode,
+      label: r.periodCode,
       direct: r.direct,
       total: r.total,
-      rate: releaseRate(r.direct, r.total),
+      rate: r.rate,
     }))
-    .sort((a, b) => {
-      const ar = a.rate ?? Number.POSITIVE_INFINITY
-      const br = b.rate ?? Number.POSITIVE_INFINITY
-      if (ar !== br) return ar - br
-      return a.label.localeCompare(b.label, 'zh-CN')
-    })
+  const current =
+    periods.find((p) => p.code === period) || periods[periods.length - 1]
   return {
     period: current?.code || '',
     kpi: current?.rate ?? null,
@@ -98,21 +96,17 @@ export function forecastReleaseSelfCheck() {
   if (!materialIsDirect([{ org: 10, adj: 10 }, { org: 2, adj: 2 }])) errors.push('全部分桶相等应直接释放')
   if (materialIsDirect([{ org: 10, adj: 10 }, { org: 2, adj: 3 }])) errors.push('任一桶不等不应直接释放')
   if (materialIsDirect([])) errors.push('没有分桶不应算直接释放')
-  const rows: ForecastAgg[] = [
-    { grain: 'lv1', periodCode: 'P-20261116', dimKey: '', dimLabel: '', total: 16571, direct: 16364 },
-    { grain: 'lv1', periodCode: 'P-20261109', dimKey: '', dimLabel: '', total: 10, direct: 5 },
-    { grain: 'lv2', periodCode: 'P-20261116', dimKey: 'A', dimLabel: '计划员甲·1', total: 4, direct: 1 },
-    { grain: 'lv2', periodCode: 'P-20261116', dimKey: 'B', dimLabel: '计划员乙·1', total: 4, direct: 3 },
-    { grain: 'lv3', periodCode: 'P-20261116', dimKey: '1·结构件', dimLabel: '1·结构件', total: 8, direct: 2 },
-    { grain: 'lv2', periodCode: 'P-20261109', dimKey: 'A', dimLabel: '计划员甲·1', total: 9, direct: 9 },
+  const lv1: ForecastLv1Row[] = [
+    { periodCode: 'P-20261109', direct: 5, total: 10, rate: 50 },
+    { periodCode: 'P-20261116', direct: 16364, total: 16571, rate: 98.75 },
   ]
-  const lv2 = buildForecastDashboard(rows, 'P-20261116', 'LV2')
-  if (lv2.kpi !== 98.75 || lv2.direct !== 16364 || lv2.total !== 16571) errors.push('期次抬头未按料号数计算')
-  if (lv2.bars.map((b) => b.label).join(',') !== '计划员甲·1,计划员乙·1') errors.push('LV2 未按释放率升序')
-  if (lv2.periods.map((p) => p.code).join(',') !== 'P-20261109,P-20261116') errors.push('期次未按日期排序')
-  const lv3 = buildForecastDashboard(rows, 'P-20261116', 'LV3')
-  if (lv3.bars.length !== 1 || lv3.bars[0].label !== '1·结构件' || lv3.bars[0].rate !== 25) errors.push('LV3 未按组织品类汇总')
-  const other = buildForecastDashboard(rows, 'P-20261109', 'LV2')
-  if (other.direct !== 5 || other.bars[0]?.direct !== 9) errors.push('切换期次后柱状图未换成该期次')
+  const barsLv2: ForecastBarRow[] = [
+    { label: '甲', direct: 1, total: 4, rate: 25 },
+    { label: '乙', direct: 3, total: 4, rate: 75 },
+  ]
+  const v = buildForecastDashboard(lv1, barsLv2, 'P-20261116')
+  if (v.kpi !== 98.75 || v.direct !== 16364) errors.push('期次抬头应来自 LV1 SQL 行')
+  if (v.periods[0]?.code !== 'P-20261109') errors.push('LV1 行顺序应由 SQL 决定')
+  if (v.bars.length !== 2 || v.bars[0].label !== '甲') errors.push('柱图应沿用 SQL 排序')
   return errors
 }
