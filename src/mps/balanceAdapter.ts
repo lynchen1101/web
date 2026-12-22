@@ -1,4 +1,4 @@
-import { parseNullableNumber, parseNumber } from './calc'
+import { parseNullableNumber, parseNumber, round1, round2 } from './calc'
 import type {
   MpsApiKpi,
   MpsBalanceProjectApi,
@@ -26,77 +26,55 @@ function gradeOf(rate: number) {
 }
 
 function buildWeeklyDistribution(rows: MpsOperationAnalysisDataApi[]) {
-  return rows
+  const weekRows = rows
     .filter((row) => row.analysis_object_code === 'BALANCE_WEEK')
     .slice()
     .sort((a, b) => sortValue(a.indicator_item_sort) - sortValue(b.indicator_item_sort))
+    .slice(0, 8)
     .map((row) => ({
       label: String(row.indicator_item_name || row.indicator_item_code || ''),
       value: parseNumber(row.indicator_item_qty),
-      share: parseNumber(row.indicator_item_ratio) * 100,
     }))
+  const total = weekRows.reduce((sum, row) => sum + row.value, 0)
+  return weekRows.map((row) => ({
+    ...row,
+    share: total > 0 ? (row.value / total) * 100 : 0,
+  }))
 }
 
 function buildMonthly(rows: MpsOperationAnalysisDataApi[]) {
-  const monthRows = rows
-    .filter((row) => row.analysis_object_code === 'BALANCE_MONTH')
-    .slice()
-    .sort((a, b) => sortValue(a.indicator_item_sort) - sortValue(b.indicator_item_sort))
-
   const isTotal = (row: MpsOperationAnalysisDataApi) =>
     String(row.indicator_item_code || '').toUpperCase() === 'TOTAL' || row.indicator_item_name === '合计'
 
-  const monthlyTable = monthRows
-    .filter((row) => !isTotal(row))
+  const monthRows = rows
+    .filter((row) => row.analysis_object_code === 'BALANCE_MONTH' && !isTotal(row))
+    .slice()
+    .sort((a, b) => sortValue(a.indicator_item_sort) - sortValue(b.indicator_item_sort))
+    .slice(0, 3)
     .map((row) => ({
       month: String(row.indicator_item_name || row.indicator_item_code || ''),
       value: parseNumber(row.indicator_item_qty),
-      share: parseNumber(row.indicator_item_ratio) * 100,
     }))
 
-  const totalRow = monthRows.find(isTotal)
-  const monthlyTotal = totalRow
-    ? {
-        value: parseNumber(totalRow.indicator_item_qty),
-        share: parseNumber(totalRow.indicator_item_ratio) * 100,
-      }
-    : {
-        value: monthlyTable.reduce((sum, row) => sum + row.value, 0),
-        share: monthlyTable.reduce((sum, row) => sum + row.share, 0),
-      }
+  const total = monthRows.reduce((sum, row) => sum + row.value, 0)
+  const monthlyTable = monthRows.map((row) => ({
+    ...row,
+    share: total > 0 ? (row.value / total) * 100 : 0,
+  }))
+  const monthlyTotal = {
+    value: total,
+    share: total > 0 ? 100 : 0,
+  }
 
   return { monthlyTable, monthlyTotal }
 }
 
-function buildRatingDistribution(rows: MpsOperationAnalysisDataApi[]) {
-  const gradeRows = rows
-    .filter((row) => row.analysis_object_code === 'BALANCE_GRADE')
-    .slice()
-    .sort((a, b) => sortValue(a.indicator_item_sort) - sortValue(b.indicator_item_sort))
-
-  const used = new Set<MpsOperationAnalysisDataApi>()
-  const standard = RATING_BUCKETS.map((bucket) => {
-    const matched = gradeRows.find((row) => {
-      const code = String(row.indicator_item_code || '').trim()
-      return code === bucket.code || code.startsWith(bucket.code)
-    })
-    if (matched) used.add(matched)
-    return {
-      label: matched ? String(matched.indicator_item_name || bucket.label) : bucket.label,
-      value: matched ? parseNumber(matched.indicator_item_qty) : 0,
-      color: bucket.color,
-    }
-  })
-
-  const extra = gradeRows
-    .filter((row) => !used.has(row))
-    .map((row, index) => ({
-      label: String(row.indicator_item_name || row.indicator_item_code || ''),
-      value: parseNumber(row.indicator_item_qty),
-      color: RATING_BUCKETS[index % RATING_BUCKETS.length].color,
-    }))
-
-  return [...standard, ...extra]
+function buildRatingDistribution(projectRows: MpsBalanceProjectApi[]) {
+  return RATING_BUCKETS.map((bucket) => ({
+    label: bucket.label,
+    value: projectRows.filter((row) => row.grade === bucket.code).length,
+    color: bucket.color,
+  }))
 }
 
 function buildProjectRows(rows: MpsOperationBalanceProjectApi[]): MpsBalanceProjectApi[] {
@@ -109,7 +87,7 @@ function buildProjectRows(rows: MpsOperationBalanceProjectApi[]): MpsBalanceProj
         planner: String(row.planner_name || row.planner_code || ''),
         codeCount: Math.round(parseNumber(row.material_count)),
         total4w: parseNumber(row.total_w4),
-        weeks: [row.w1, row.w2, row.w3, row.w4].map((value) => parseNumber(value)),
+        weeks: projectWeeks(row),
         peakShare: parseNumber(row.peak_share),
         peakRatio: peakRatio == null ? null : peakRatio / 100,
         emptyWeeks: Math.round(parseNumber(row.empty_weeks)),
@@ -120,22 +98,44 @@ function buildProjectRows(rows: MpsOperationBalanceProjectApi[]): MpsBalanceProj
     .sort((a, b) => b.total4w - a.total4w)
 }
 
+function fourWeekBalanceRate(weeks: number[]) {
+  const total = weeks.reduce((sum, value) => sum + value, 0)
+  if (total <= 0) return 0
+  const average = total / 4
+  const absoluteDeviation = weeks.reduce((sum, value) => sum + Math.abs(value - average), 0)
+  return round1((1 - absoluteDeviation / (1.5 * total)) * 100)
+}
+
+function projectWeeks(row: MpsOperationBalanceProjectApi) {
+  return [row.w1, row.w2, row.w3, row.w4].map((value) => parseNumber(value))
+}
+
+function aggregateBalanceRate(rows: MpsOperationBalanceProjectApi[]) {
+  const weeklyTotals = [0, 0, 0, 0]
+  for (const row of rows) {
+    const weeks = projectWeeks(row)
+    for (let index = 0; index < 4; index += 1) weeklyTotals[index] += weeks[index]
+  }
+  return fourWeekBalanceRate(weeklyTotals)
+}
+
 function buildKpis(
   analysisRows: MpsOperationAnalysisDataApi[],
   projectRowsRaw: MpsOperationBalanceProjectApi[],
+  previousProjectRowsRaw: MpsOperationBalanceProjectApi[] = [],
 ): MpsApiKpi[] {
   const projects = projectRowsRaw.map((row) => ({
     balanceRate: parseNumber(row.balance_rate),
     total4w: parseNumber(row.total_w4),
+    computedRate: fourWeekBalanceRate(projectWeeks(row)),
   }))
   const projectCount = projects.length
-  const averageRate = projectCount
-    ? projects.reduce((sum, row) => sum + row.balanceRate, 0) / projectCount
+  const overallRate = aggregateBalanceRate(projectRowsRaw)
+
+  const totalWeight = projects.reduce((sum, row) => sum + row.total4w, 0)
+  const weightedRate = totalWeight > 0
+    ? round1(projects.reduce((sum, row) => sum + row.computedRate * row.total4w, 0) / totalWeight)
     : 0
-  const totalQty = projects.reduce((sum, row) => sum + row.total4w, 0)
-  const weightedRate = totalQty > 0
-    ? projects.reduce((sum, row) => sum + row.total4w * row.balanceRate, 0) / totalQty
-    : averageRate
 
   const positiveWeeks = analysisRows
     .filter((row) => row.analysis_object_code === 'BALANCE_WEEK')
@@ -146,15 +146,34 @@ function buildKpis(
     : null
 
   const qualified = projects.filter((row) => row.balanceRate >= 80).length
-  const qualifiedShare = projectCount ? (qualified / projectCount) * 100 : 0
+  const qualifiedShare = projectCount ? round2((qualified / projectCount) * 100) : 0
+
+  let rateDelta = ''
+  let rateDeltaTone = ''
+  if (previousProjectRowsRaw.length) {
+    const previousRate = aggregateBalanceRate(previousProjectRowsRaw)
+    const diff = round1(overallRate - previousRate)
+    if (diff === 0) {
+      rateDelta = `持平（上期 ${previousRate.toFixed(1)}%）`
+      rateDeltaTone = 'neutral'
+    } else if (diff > 0) {
+      rateDelta = `↑ ${diff.toFixed(1)} 个点（上期 ${previousRate.toFixed(1)}%）`
+      rateDeltaTone = 'good'
+    } else {
+      rateDelta = `↓ ${Math.abs(diff).toFixed(1)} 个点（上期 ${previousRate.toFixed(1)}%）`
+      rateDeltaTone = 'up'
+    }
+  }
 
   return [
     {
       key: 'rate',
-      label: `前四周均衡率 · 评级 ${gradeOf(averageRate)}`,
-      value: `${averageRate.toFixed(1)}%`,
-      hint: `${projectCount} 个项目均值`,
+      label: `前四周均衡率 · 评级 ${gradeOf(overallRate)}`,
+      value: `${overallRate.toFixed(1)}%`,
+      hint: `${projectCount} 个项目汇总`,
       tone: 'primary',
+      delta: rateDelta || undefined,
+      deltaTone: rateDeltaTone || undefined,
     },
     {
       key: 'peakRatio',
@@ -174,7 +193,7 @@ function buildKpis(
       key: 'qualified',
       label: '达标项目数（≥80%）',
       value: String(qualified),
-      hint: `占 ${qualifiedShare.toFixed(1)}%`,
+      hint: `占 ${qualifiedShare.toFixed(2)}%`,
       tone: 'primary',
     },
   ]
@@ -192,14 +211,15 @@ function latestTimestamp(rows: Array<{ last_update_date?: string | null }>) {
 export function buildBalanceResponse(input: {
   analysisRows: MpsOperationAnalysisDataApi[]
   projectRows: MpsOperationBalanceProjectApi[]
+  previousProjectRows?: MpsOperationBalanceProjectApi[]
   entity: string
   period: string
 }): MpsBalanceResponse {
-  const kpi = buildKpis(input.analysisRows, input.projectRows)
+  const kpi = buildKpis(input.analysisRows, input.projectRows, input.previousProjectRows)
   const weeklyDistribution = buildWeeklyDistribution(input.analysisRows)
   const { monthlyTable, monthlyTotal } = buildMonthly(input.analysisRows)
-  const ratingDistribution = buildRatingDistribution(input.analysisRows)
   const projectRows = buildProjectRows(input.projectRows)
+  const ratingDistribution = buildRatingDistribution(projectRows)
 
   return {
     id: 0,

@@ -151,7 +151,7 @@ import MiniBars from './MiniBars.vue'
 import SectionTitle from './SectionTitle.vue'
 import { fmtInt, parseNullableNumber, parseNumber } from '../calc'
 import { usePagination } from '../usePagination'
-import { fetchBalanceAnalysisData, fetchBalanceProjects } from '../mpsApi'
+import { fetchBalanceAnalysisData, fetchBalancePeriodOptions, fetchBalanceProjects } from '../mpsApi'
 import { buildBalanceResponse } from '../balanceAdapter'
 import { showMpsToast } from '../toast'
 import { toKpiItem, type MpsBalanceResponse } from '../apiTypes'
@@ -278,13 +278,22 @@ async function load() {
   emit('loading', true)
   error.value = ''
   try {
-    const [analysisRows, projectRows] = await Promise.all([
+    const [analysisRows, projectRows, periodOptions] = await Promise.all([
       fetchBalanceAnalysisData(props.entity, props.period),
       fetchBalanceProjects(props.entity, props.period),
+      fetchBalancePeriodOptions(props.entity).catch(() => []),
     ])
+    const periodDates = Array.from(new Set(periodOptions.map((option) => option.periodDate)))
+      .filter((date) => date && date < props.period)
+      .sort()
+    const previousPeriod = periodDates[periodDates.length - 1] || ''
+    const previousProjectRows = previousPeriod
+      ? await fetchBalanceProjects(props.entity, previousPeriod).catch(() => [])
+      : []
     const data = buildBalanceResponse({
       analysisRows,
       projectRows,
+      previousProjectRows,
       entity: props.entity,
       period: props.period,
     })
