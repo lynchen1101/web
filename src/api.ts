@@ -1,4 +1,16 @@
-import type { AskAnswer, AskMetric, Category, Dataset, Datasource, PreviewResult, QueryResult, ReportDetail, ReportSummary, Template } from './types'
+import type {
+  AskAnswer,
+  AskMetric,
+  Category,
+  Dataset,
+  Datasource,
+  PreviewResult,
+  QueryResult,
+  ReportConfigParam,
+  ReportDetail,
+  ReportSummary,
+  Template,
+} from './types'
 
 function readBody(text: string): { message?: string } | null {
   if (!text) return null
@@ -57,6 +69,14 @@ export const api = {
   renameCategory: (id: number, name: string) =>
     request<Category>(`/api/reports/categories/${id}`, { method: 'PUT', body: JSON.stringify({ name }) }),
   deleteCategory: (id: number) => request<void>(`/api/reports/categories/${id}`, { method: 'DELETE' }),
+  listReportParams: () => request<ReportConfigParam[]>('/api/report-params'),
+  createReportParam: (payload: { paramCode: string; paramName: string; paramValue?: string | null }) =>
+    request<ReportConfigParam>('/api/report-params', { method: 'POST', body: JSON.stringify(payload) }),
+  updateReportParam: (
+    id: number,
+    payload: { paramCode: string; paramName: string; paramValue?: string | null },
+  ) => request<ReportConfigParam>(`/api/report-params/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteReportParam: (id: number) => request<void>(`/api/report-params/${id}`, { method: 'DELETE' }),
   previewReport: (id: number, params: Record<string, string> = {}) =>
     request<PreviewResult>(`/api/reports/${id}/preview`, {
       method: 'POST',

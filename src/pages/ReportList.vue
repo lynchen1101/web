@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NButton, NDropdown, NInput, NModal, NPagination, NSelect, type DropdownOption } from 'naive-ui'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import { boardEntry, boardHref, isBoard } from '../reportKind'
 import PageSpin from '../components/PageSpin.vue'
@@ -9,6 +9,7 @@ import type { Category, ReportSummary } from '../types'
 
 const pageSize = 10
 const router = useRouter()
+const route = useRoute()
 const reports = ref<ReportSummary[]>([])
 const categories = ref<Category[]>([])
 const categoryFilter = ref('all')
@@ -428,6 +429,14 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
               <span class="tree-caret"></span>
               <span class="node-label">未分类</span>
               <em v-if="!recycle" class="node-count">{{ folderCount('none') }}</em>
+            </div>
+          </li>
+        </ul>
+        <ul class="tree">
+          <li>
+            <div class="tree-node" :class="{ active: route.path === '/reports/params' }" @click="router.push('/reports/params')">
+              <span class="tree-caret"></span>
+              <span class="node-label">参数配置</span>
             </div>
           </li>
         </ul>

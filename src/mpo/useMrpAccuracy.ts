@@ -3,19 +3,16 @@ import * as echarts from 'echarts'
 import { api } from '../api'
 import { MpoDataConfig } from './dataConfig'
 import {
-  mrpAccuracyBuildDashboard,
-  mrpAccuracyMapApiRow,
-  mrpAccuracyOrganizationOptions,
-  mrpAccuracyUniquePeriodOptions,
-  MrpAccuracyFigureWeek,
-  type JitOkRow,
-} from './mrpAccuracyAdapter'
+  buildMrpAccuracyBoard,
+  mapMrpAccuracyGrainRows,
+} from './mrpAccuracyBoardAdapter'
+import { mrpAccuracyUniquePeriodOptions } from './mrpAccuracyAdapter'
 import { waitForChartLayout } from './waitChartLayout'
 
 export const MRP_ACCURACY_FIGURES = ['DUN-WEEK', 'DUN-DAY', 'DUN-TIME'] as const
 
-type TrendView = ReturnType<typeof mrpAccuracyBuildDashboard>['trend']
-type Lv2View = ReturnType<typeof mrpAccuracyBuildDashboard>['lv2']
+type TrendView = ReturnType<typeof buildMrpAccuracyBoard>['trend']
+type Lv2View = ReturnType<typeof buildMrpAccuracyBoard>['lv2']
 
 export function useMrpAccuracy(opts: {
   trendEl: Ref<HTMLElement | null>
@@ -31,7 +28,7 @@ export function useMrpAccuracy(opts: {
   const orgChoices = ref<string[]>([])
   const dimension = ref<(typeof MRP_ACCURACY_FIGURES)[number]>('DUN-WEEK')
   const statusHint = ref(
-    '期次：数据集 195 mrp_jit_ok_rate_periods；明细：数据集 6 mrp_jit_ok_rate → 表 themetis_data.mrp_business_jit_ok_rate（非 board 表 mpo_mrp_accuracy_detail）',
+    '期次：数据集 mrp_jit_ok_rate_periods；看板：数据集 mrp_jit_ok_rate（SQL 聚合，表 themetis_data.mrp_business_jit_ok_rate）',
   )
   const headEmpty = ref(false)
   const kpiDisplay = ref<string | null>(null)
@@ -42,7 +39,6 @@ export function useMrpAccuracy(opts: {
   const refreshing = ref(false)
   const skeleton = ref(true)
 
-  let jitRows: JitOkRow[] = []
   let loadSeq = 0
   const chartsHaveData = ref(false)
   let lastTrendPaintKey = ''
@@ -62,14 +58,9 @@ export function useMrpAccuracy(opts: {
     return { start: meta.start || '-', end: meta.end || '-' }
   }
 
-  function filterState() {
-    const meta = periodMeta.value[periodCode.value] || {}
-    return {
-      startDate: meta.start || '',
-      endDate: meta.end || '',
-      organizationCode: orgCode.value,
-      dimension: dimension.value,
-    }
+  function dateRangeParams() {
+    const meta = periodMeta.value[periodCode.value] || { start: '', end: '' }
+    return { start_date: meta.start, end_date: meta.end }
   }
 
   function currentQueryTag() {
@@ -272,9 +263,9 @@ export function useMrpAccuracy(opts: {
     }
   }
 
-  function refreshView() {
-    const v = mrpAccuracyBuildDashboard(jitRows, filterState())
-    if (!jitRows.length || v.dimensionPointCount === 0) {
+  function refreshView(grainRows: ReturnType<typeof mapMrpAccuracyGrainRows>) {
+    const v = buildMrpAccuracyBoard(grainRows, dimension.value)
+    if (v.dimensionPointCount === 0) {
       headEmpty.value = true
       showChartError('当前条件下无数据')
       return
@@ -320,14 +311,14 @@ export function useMrpAccuracy(opts: {
     return true
   }
 
-  /** 组织下拉始终来自当期次、未按组织收窄的明细（DUN-WEEK），避免切换 WEEK/DAY 时用过滤结果重建下拉导致选项丢失 */
   async function loadOrgChoicesForPeriod() {
     if (!periodCode.value) return
-    const { rows } = await api.runDataset(MpoDataConfig.datasets.mrp_accuracy, {}, {
+    const { rows } = await api.runDataset(MpoDataConfig.datasets.mrp_accuracy_orgs, {}, {
       planning_period_code: periodCode.value,
-      figure_code: MrpAccuracyFigureWeek,
     })
-    orgChoices.value = mrpAccuracyOrganizationOptions((rows || []).map(mrpAccuracyMapApiRow))
+    orgChoices.value = (rows || [])
+      .map((r) => String(r.organization_code ?? '').trim())
+      .filter(Boolean)
   }
 
   async function syncOrgChoicesFromPeriod() {
@@ -347,6 +338,12 @@ export function useMrpAccuracy(opts: {
       loading.value = false
       return
     }
+    const dates = dateRangeParams()
+    if (!dates.start_date || !dates.end_date) {
+      statusHint.value = '期次缺少开始/结束日期'
+      loading.value = false
+      return
+    }
     beginChartLoad()
     statusHint.value = `正在拉取 ${dimension.value} …`
     try {
@@ -354,11 +351,13 @@ export function useMrpAccuracy(opts: {
       const body: Record<string, string> = {
         planning_period_code: periodCode.value,
         figure_code: dimension.value,
+        start_date: dates.start_date,
+        end_date: dates.end_date,
       }
       if (orgCode.value) body.organization_code = orgCode.value
       const { rows, truncated } = await api.runDataset(MpoDataConfig.datasets.mrp_accuracy, {}, body)
       if (seq !== loadSeq || currentQueryTag() !== queryTagAtStart) return
-      jitRows = (rows || []).map(mrpAccuracyMapApiRow)
+      const grainRows = mapMrpAccuracyGrainRows(rows || [])
       if (opts?.refreshOrgChoices) {
         await syncOrgChoicesFromPeriod()
       } else if (!orgChoices.value.length) {
@@ -369,14 +368,13 @@ export function useMrpAccuracy(opts: {
         chartError.value = '图表容器未就绪'
         return
       }
-      refreshView()
+      refreshView(grainRows)
       statusHint.value =
-        `已加载 ${jitRows.length} 行 · ${dimension.value}` +
+        `已加载 ${grainRows.length} 行聚合结果 · ${dimension.value}` +
         (orgCode.value ? ` · 组织 ${orgCode.value}` : ' · 全部组织') +
         (truncated ? ' · 结果被截断' : '')
     } catch (e) {
       if (seq !== loadSeq) return
-      jitRows = []
       statusHint.value = '拉取失败：' + (e instanceof Error ? e.message : String(e))
       showChartError('无法拉取准确率数据')
     } finally {

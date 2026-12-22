@@ -3,6 +3,7 @@ import { checkSession } from './auth'
 import { homePath } from './navigation'
 import Login from './pages/Login.vue'
 import ReportList from './pages/ReportList.vue'
+import ReportParams from './pages/ReportParams.vue'
 import Designer from './pages/Designer.vue'
 import Preview from './pages/Preview.vue'
 import MpsReport from './pages/MpsReport.vue'
@@ -36,6 +37,7 @@ export const router = createRouter({
     { path: '/material-plan/manual-rp', component: ManualRp },
     { path: '/material-plan/urgent', component: Urgent },
     { path: '/reports', component: ReportList },
+    { path: '/reports/params', component: ReportParams },
     { path: '/designer/:id', component: Designer },
     { path: '/preview/:id', component: Preview },
   ],

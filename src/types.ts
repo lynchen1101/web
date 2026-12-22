@@ -33,6 +33,17 @@ export interface Dataset {
   kind?: 'sql' | 'api' | 'csv' | 'bean' | string
 }
 
+export interface ReportConfigParam {
+  id: number
+  paramCode: string
+  paramName: string
+  paramValue?: string | null
+  createdBy?: string | null
+  updatedBy?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
 export interface Category {
   id: number
   name: string

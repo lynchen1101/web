@@ -110,7 +110,7 @@
       <div class="chart-head">
         <div>
           <h2>LV2 · 品类准确率</h2>
-          <p class="sub">（固定前4类+其余升序）</p>
+          <p class="sub">（TOP4 品类 + 其余升序）</p>
         </div>
         <span class="meta">{{ lv2Meta }}</span>
       </div>

@@ -20,7 +20,11 @@ const links = computed(() => [
   { label: '报表管理', to: '/reports', icon: 'M3 4h18v16H3zM3 9h18M9 9v11' },
 ].filter(item => item.to))
 const section = computed(() => links.value.find(item => route.path === item.to)?.label ||
-  (route.path.startsWith('/designer/') ? '报表设计' : route.path.startsWith('/operations/') ? '运营一致性报表' : route.path === '/ask' ? '智能问数' : '报表预览'))
+  (route.path === '/reports/params' ? '参数配置'
+    : route.path.startsWith('/designer/') ? '报表设计'
+      : route.path.startsWith('/operations/') ? '运营一致性报表'
+        : route.path === '/ask' ? '智能问数'
+          : '报表预览'))
 
 watch(() => route.path, async path => {
   collapsed.value = path.startsWith('/designer/') || window.innerWidth < 540
@@ -55,7 +59,7 @@ async function signOut() {
       <nav aria-label="运营报表">
         <small>运营报表</small>
         <router-link v-for="item in links" :key="item.to" :to="item.to" :title="item.label"
-          :aria-label="item.label" :class="{ current: item.label === section || (item.to === '/reports' && (route.path.startsWith('/preview/') || route.path.startsWith('/designer/'))) }">
+          :aria-label="item.label" :class="{ current: item.label === section || (item.to === '/reports' && (route.path.startsWith('/preview/') || route.path.startsWith('/designer/') || route.path === '/reports/params')) }">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="item.icon" /></svg>
           <span>{{ item.label }}</span>
         </router-link>

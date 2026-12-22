@@ -22,12 +22,11 @@ export const MpoDataConfig = {
     call: 9,
     /** jit_call_release_rate_orgs */
     call_orgs: 204,
-  /**
-   * mrp_jit_ok_rate → themetis_data.mrp_business_jit_ok_rate（按 planning_period_code + figure_code 查明细；
-   * 准确率 = Σ实际(source=figure) / Σ计划(MRP_PLAN)，在浏览器聚合）
-   */
+  /** mrp_jit_ok_rate → themetis_data.mrp_business_jit_ok_rate（SQL 聚合 top/line_point/bar_h_point） */
     mrp_accuracy: 6,
-  /** mrp_jit_ok_rate_periods → 同上表 DISTINCT 期次 + min/max(bucket_from_date) */
+  /** mrp_jit_ok_rate_orgs → 当期次组织下拉 */
+    mrp_accuracy_orgs: 299,
+  /** mrp_jit_ok_rate_periods → DISTINCT 期次 + min/max(bucket_from_date) */
     mrp_accuracy_periods: 195,
     /** mrp_plan_wave_rate · themetis_data.mrp_business_kpi_wave_rate */
     wave: 11,
