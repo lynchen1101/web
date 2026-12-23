@@ -70,7 +70,7 @@ function windowForPeriodStart(periodStart: string) {
   return WAVE_FIXED_WINDOWS.find((w) => inClosedRange(periodStart, w.start, w.end)) ?? null
 }
 
-function windowsIntersectingRange(startDate: string, endDate: string) {
+export function windowsIntersectingRange(startDate: string, endDate: string) {
   return WAVE_FIXED_WINDOWS.filter((w) => !(cmpDate(w.end, startDate) < 0 || cmpDate(w.start, endDate) > 0))
 }
 

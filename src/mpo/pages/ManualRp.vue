@@ -30,7 +30,7 @@
       <div class="chart-head">
         <div>
           <h2>手工PR申请统计</h2>
-          <p class="sub">剔除已取消单据后，按需求日期（CTP 需求日）统计</p>
+          <p class="sub">按需求日期（CTP 需求日）统计</p>
         </div>
       </div>
       <h2 class="month-chart-title">LV1 · 月度趋势</h2>

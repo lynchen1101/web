@@ -5,13 +5,8 @@ import { MpoDataConfig } from './dataConfig'
 import { mpoPrDefaultRange } from './mpoPrDateDefaults'
 import { queryParamsFromSearch } from './queryParams'
 import { waitForChartLayout } from './waitChartLayout'
-import {
-  manualRpBuildDashboard,
-  manualRpOrganizationOptions,
-  mapManualRpRow,
-  type ManualRpMonthRow,
-  type ManualRpRow,
-} from './manualRpAdapter'
+import { buildManualRpBoardFromGrain, type ManualRpMonthRow } from './manualRpBoardAdapter'
+import { mapMpoGrainRows } from './mpoGrain'
 
 export function useManualRp(opts: {
   chartEl: Ref<HTMLElement | null>
@@ -24,7 +19,7 @@ export function useManualRp(opts: {
   const endDate = ref(q.has('end_date') ? p.end_date : dr.end_date)
   const orgCode = ref(p.organization_code || '')
   const orgChoices = ref<string[]>([])
-  const statusHint = ref('数据集 mpo_manual_rp_stat · 表 themetis_data.mrp_suggest_pr_detail_t')
+  const statusHint = ref('数据集 mpo_manual_rp_stat · SQL 聚合（month_stat / head）')
   const headEmpty = ref(false)
   const kpiDisplay = ref<string | null>(null)
   const metaText = ref('')
@@ -35,7 +30,6 @@ export function useManualRp(opts: {
   const skeleton = ref(true)
   const chartsHaveData = ref(false)
 
-  let detailRows: ManualRpRow[] = []
   let loadSeq = 0
   let barChart: echarts.ECharts | null = null
 
@@ -99,12 +93,9 @@ export function useManualRp(opts: {
     return step * pow
   }
 
-  function paint() {
-    const view = manualRpBuildDashboard(detailRows, {
-      startDate: startDate.value,
-      endDate: endDate.value,
-    })
-    if (view.empty && !detailRows.length) {
+  function paint(grainRows: ReturnType<typeof mapMpoGrainRows>) {
+    const view = buildManualRpBoardFromGrain(grainRows)
+    if (view.empty) {
       showChartError('当前日期区间与组织下无手工 RP 数据')
       return
     }
@@ -193,16 +184,16 @@ export function useManualRp(opts: {
       await loadOrgChoices()
       const res = await api.runDataset(MpoDataConfig.datasets.manual_rp, {}, runBody())
       if (seq !== loadSeq) return
-      detailRows = (res.rows || []).map((r) => mapManualRpRow(r as Record<string, unknown>))
-      const extra = manualRpOrganizationOptions(detailRows)
-      if (extra.length) {
-        orgChoices.value = [...new Set([...orgChoices.value, ...extra])].sort()
-      }
+      const grainRows = mapMpoGrainRows(res.rows || [])
       if (!(await ensureChart())) {
         showChartError('图表容器未就绪，请重试查询')
         return
       }
-      paint()
+      paint(grainRows)
+      statusHint.value =
+        `已加载 ${grainRows.length} 行聚合结果 · ${startDate.value}–${endDate.value}` +
+        (orgCode.value ? ` · 组织 ${orgCode.value}` : ' · 全部组织') +
+        (res.truncated ? ' · 结果被截断' : '')
     } catch (e) {
       if (seq !== loadSeq) return
       showChartError(e instanceof Error ? e.message : '加载失败')

@@ -3,14 +3,9 @@ import * as echarts from 'echarts'
 import { api } from '../api'
 import { MpoDataConfig } from './dataConfig'
 import { mpoEchartsBase } from './mpoEchartsHub'
-import {
-  buildDemandFulfillDashboard,
-  FULFILL_FIXED_WINDOWS,
-  fulfillFetchSpan,
-  mapDemandFulfillRow,
-  monthKeysWithCandidatePeriods,
-  type DemandFulfillRow,
-} from './demandFulfillAdapter'
+import { FULFILL_FIXED_WINDOWS } from './demandFulfillAdapter'
+import { buildDemandFulfillBoardFromGrain } from './demandFulfillBoardAdapter'
+import { mapMpoGrainRows } from './mpoGrain'
 
 const ROW_H = 36
 
@@ -21,7 +16,7 @@ export function useDemandFulfill(opts: {
 }) {
   const monthKey = ref<string>(FULFILL_FIXED_WINDOWS[2].key)
   const monthOptions = shallowRef<string[]>([...FULFILL_FIXED_WINDOWS.map((w) => w.key)])
-  const statusHint = ref('数据集 mpo_demand_fulfill_rate · 表 themetis_data.mrp_demand_plan_qty_adj_detail')
+  const statusHint = ref('数据集 mpo_demand_fulfill_rate · SQL 聚合（table_row / head）')
   const headEmpty = ref(false)
   const kpiDisplay = ref<string | null>(null)
   const metaText = ref('')
@@ -35,7 +30,6 @@ export function useDemandFulfill(opts: {
   const chartsHaveData = ref(false)
   const showChartBlock = ref(false)
 
-  let detailRows: DemandFulfillRow[] = []
   let loadSeq = 0
   let barChart: echarts.ECharts | null = null
 
@@ -118,7 +112,7 @@ export function useDemandFulfill(opts: {
     return true
   }
 
-  function applyViewState(view: Exclude<ReturnType<typeof buildDemandFulfillDashboard>, { empty: true }>) {
+  function applyViewState(view: Exclude<ReturnType<typeof buildDemandFulfillBoardFromGrain>, { empty: true }>) {
     headEmpty.value = false
     chartError.value = ''
     kpiDisplay.value = formatPct(view.kpi)
@@ -207,24 +201,28 @@ export function useDemandFulfill(opts: {
     const seq = ++loadSeq
     loading.value = true
     beginChartLoad()
-    const span = fulfillFetchSpan(monthKey.value)
-    statusHint.value = `正在拉取 ${span.start_date}–${span.end_date} …`
+    const w = FULFILL_FIXED_WINDOWS.find((x) => x.key === monthKey.value) || FULFILL_FIXED_WINDOWS[2]
+    statusHint.value = `正在拉取 ${w.start}–${w.end} …`
     try {
-      const body: Record<string, string> = { ...span }
+      const body: Record<string, string> = {
+        month_key: monthKey.value,
+        start_date: w.start,
+        end_date: w.end,
+      }
       if (opts.demoSeedOnly?.value) body.demo_seed_only = '1'
       const { rows, truncated } = await api.runDataset(MpoDataConfig.datasets.fulfill, {}, body)
       if (seq !== loadSeq) return
-      detailRows = (rows || []).map(mapDemandFulfillRow)
-      const withPeriods = monthKeysWithCandidatePeriods(detailRows)
-      if (withPeriods.length && !withPeriods.includes(monthKey.value)) {
-        monthKey.value = withPeriods[withPeriods.length - 1]!
-      }
-      monthOptions.value = FULFILL_FIXED_WINDOWS.map((w) => w.key)
+      const grainRows = mapMpoGrainRows(rows || [])
+      monthOptions.value = FULFILL_FIXED_WINDOWS.map((x) => x.key)
 
-      const view = buildDemandFulfillDashboard(detailRows, { monthKey: monthKey.value })
+      const view = buildDemandFulfillBoardFromGrain(grainRows)
       if (view.empty) {
-        showChartError(view.hint || `「${monthLabel(monthKey.value)}」固定窗口内无期次或无达标料号`)
-        statusHint.value = view.hint || '当前月份窗口无计算结果'
+        const hint =
+          grainRows.length > 0
+            ? '聚合结果无 table_row（窗口内无期次或分母≥5,000 的料号为 0）'
+            : '接口返回 0 行'
+        showChartError(view.hint || `「${monthLabel(monthKey.value)}」${hint}`)
+        statusHint.value = view.hint || hint
         return
       }
 
@@ -237,12 +235,11 @@ export function useDemandFulfill(opts: {
       endChartLoad()
       chartsHaveData.value = true
       statusHint.value =
-        `已加载 ${detailRows.length} 行 · ${monthLabel(monthKey.value)}` +
+        `已加载 ${grainRows.length} 行聚合结果 · ${monthLabel(monthKey.value)}` +
         (opts.demoSeedOnly?.value ? ' · 模拟料号 FUL-DEMO-%' : '') +
         (truncated ? ' · 结果被截断' : '')
     } catch (e) {
       if (seq !== loadSeq) return
-      detailRows = []
       statusHint.value = '拉取失败：' + (e instanceof Error ? e.message : String(e))
       showChartError('无法拉取满足率数据')
     } finally {

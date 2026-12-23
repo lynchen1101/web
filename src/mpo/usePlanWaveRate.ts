@@ -5,13 +5,9 @@ import { MpoDataConfig } from './dataConfig'
 import { queryParamsFromSearch } from './queryParams'
 import { waitForChartLayout } from './waitChartLayout'
 import { mpoEchartsBase } from './mpoEchartsHub'
-import {
-  buildWaveDashboard,
-  mapWaveRateRow,
-  mpoWaveDefaultRange,
-  waveFetchDateSpan,
-  type WaveRateRow,
-} from './waveRateAdapter'
+import { mpoWaveDefaultRange, windowsIntersectingRange, WAVE_FIXED_WINDOWS } from './waveRateAdapter'
+import { buildWaveBoardFromGrain } from './waveBoardAdapter'
+import { mapMpoGrainRows } from './mpoGrain'
 
 export function usePlanWaveRate(opts: {
   trendEl: Ref<HTMLElement | null>
@@ -26,7 +22,7 @@ export function usePlanWaveRate(opts: {
   const endDate = ref(q.has('end_date') ? p.end_date : dr.end_date)
   const orgCode = ref(p.organization_code || '')
   const orgChoices = ref<string[]>([])
-  const statusHint = ref('数据集 mrp_plan_wave_rate · 表 themetis_data.mrp_business_kpi_wave_rate')
+  const statusHint = ref('数据集 mrp_plan_wave_rate · SQL 聚合（line_point / multi_point / head）')
   const headEmpty = ref(false)
   const kpiDisplay = ref<string | null>(null)
   const metaText = ref('')
@@ -38,7 +34,6 @@ export function usePlanWaveRate(opts: {
   const skeleton = ref(true)
   const chartsHaveData = ref(false)
 
-  let detailRows: WaveRateRow[] = []
   let loadSeq = 0
   let trendChart: echarts.ECharts | null = null
   let lv2Chart: echarts.ECharts | null = null
@@ -109,14 +104,14 @@ export function usePlanWaveRate(opts: {
     return true
   }
 
-  function paint() {
-    const view = buildWaveDashboard(detailRows, {
-      startDate: startDate.value,
-      endDate: endDate.value,
-      organizationCode: orgCode.value,
-    })
+  function paint(grainRows: ReturnType<typeof mapMpoGrainRows>) {
+    const view = buildWaveBoardFromGrain(grainRows)
     if (view.empty) {
-      showChartError('当前日期区间与组织下无波动率期次（请覆盖固定窗口并确保有连续期次）')
+      showChartError(
+        grainRows.length
+          ? '接口有返回但无可绘制的波动率点，请确认 report-studio 数据集 mrp_plan_wave_rate 已更新为最新 SQL'
+          : '当前日期区间与组织下无波动率数据（themetis_data.mrp_business_kpi_wave_rate）',
+      )
       return
     }
     const hasVolPoint = view.lv1.some((v) => v != null && !Number.isNaN(v))
@@ -232,10 +227,18 @@ export function usePlanWaveRate(opts: {
     chartsHaveData.value = true
   }
 
-  function mergeOrgChoices(rows: WaveRateRow[]) {
-    const extra = rows.map((r) => r.organization_code).filter(Boolean)
-    if (!extra.length) return
-    orgChoices.value = [...new Set([...orgChoices.value, ...extra])].sort((a, b) => a.localeCompare(b))
+  async function loadOrgChoices() {
+    const id = MpoDataConfig.datasets.wave_orgs
+    if (!id) return
+    try {
+      const { rows } = await api.runDataset(id, {}, {})
+      orgChoices.value = (rows || [])
+        .map((r) => String((r as Record<string, unknown>).organization_code || '').trim())
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b))
+    } catch {
+      /* optional dataset */
+    }
   }
 
   async function loadRows() {
@@ -244,18 +247,32 @@ export function usePlanWaveRate(opts: {
     loading.value = true
     beginChartLoad()
     try {
-      const span = waveFetchDateSpan(startDate.value, endDate.value)
-      const body: Record<string, string> = { start_date: span.start_date, end_date: span.end_date }
-      if (orgCode.value) body.organization_code = orgCode.value
-      const { rows } = await api.runDataset(MpoDataConfig.datasets.wave, {}, body)
+      await loadOrgChoices()
+      const intersecting =
+        windowsIntersectingRange(startDate.value, endDate.value).length > 0
+          ? windowsIntersectingRange(startDate.value, endDate.value)
+          : [...WAVE_FIXED_WINDOWS]
+      const responses = await Promise.all(
+        intersecting.map((win) => {
+          const body: Record<string, string> = {
+            start_date: win.start,
+            end_date: win.end,
+          }
+          if (orgCode.value) body.organization_code = orgCode.value
+          return api.runDataset(MpoDataConfig.datasets.wave, {}, body)
+        }),
+      )
       if (seq !== loadSeq) return
-      detailRows = (rows || []).map((r) => mapWaveRateRow(r as Record<string, unknown>))
-      mergeOrgChoices(detailRows)
+      const grainRows = responses.flatMap((res) => mapMpoGrainRows(res.rows || []))
+      if (responses.some((r) => r.truncated)) statusHint.value += ' · 结果被截断'
       if (!(await ensureCharts())) {
         showChartError('图表容器未就绪，请重试查询')
         return
       }
-      paint()
+      statusHint.value =
+        `已加载 ${grainRows.length} 行（${intersecting.length} 个固定月窗）` +
+        (orgCode.value ? ` · 组织 ${orgCode.value}` : ' · 全部组织')
+      paint(grainRows)
     } catch (e) {
       if (seq !== loadSeq) return
       showChartError(e instanceof Error ? e.message : '加载失败')
@@ -265,6 +282,7 @@ export function usePlanWaveRate(opts: {
   }
 
   onMounted(() => {
+    void loadOrgChoices()
     void loadRows()
   })
 

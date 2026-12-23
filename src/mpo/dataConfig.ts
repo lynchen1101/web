@@ -28,15 +28,17 @@ export const MpoDataConfig = {
     mrp_accuracy_orgs: 299,
   /** mrp_jit_ok_rate_periods → DISTINCT 期次 + min/max(bucket_from_date) */
     mrp_accuracy_periods: 195,
-    /** mrp_plan_wave_rate · themetis_data.mrp_business_kpi_wave_rate */
+    /** mrp_plan_wave_rate · SQL 聚合 line_point / multi_point / head */
     wave: 11,
-    /** mpo_demand_fulfill_rate · themetis_data.mrp_demand_plan_qty_adj_detail */
+    /** mrp_plan_wave_rate_orgs */
+    wave_orgs: 307,
+    /** mpo_demand_fulfill_rate · SQL 聚合 table_row / head（month_key） */
     fulfill: 12,
-    /** mpo_commit_achieve_rate · themetis_data.mrp_business_delivery_complete_rate */
+    /** mpo_commit_achieve_rate · SQL 聚合 bar_point / top / head */
     commit: 13,
     /** mpo_commit_achieve_rate_orgs */
     commit_orgs: 239,
-    /** mpo_manual_rp_stat · themetis_data.mrp_suggest_pr_detail_t */
+    /** mpo_manual_rp_stat · SQL 聚合 month_stat / head */
     manual_rp: 14,
     /** mpo_manual_rp_orgs */
     manual_rp_orgs: 249,

@@ -6,12 +6,8 @@ import { mpoPrDefaultRange } from './mpoPrDateDefaults'
 import { queryParamsFromSearch } from './queryParams'
 import { waitForChartLayout } from './waitChartLayout'
 import { mpoEchartsBase } from './mpoEchartsHub'
-import {
-  commitAchieveBuildDashboard,
-  commitAchieveOrganizationOptions,
-  mapDeliveryCompleteRow,
-  type DeliveryCompleteRow,
-} from './commitAchieveAdapter'
+import { buildCommitAchieveBoardFromGrain } from './commitAchieveBoardAdapter'
+import { mapMpoGrainRows } from './mpoGrain'
 
 export function useCommitAchieve(opts: {
   chartEl: Ref<HTMLElement | null>
@@ -25,9 +21,7 @@ export function useCommitAchieve(opts: {
   const endDate = ref(q.has('end_date') ? p.end_date : dr.end_date)
   const orgCode = ref(p.organization_code || '')
   const orgChoices = ref<string[]>([])
-  const statusHint = ref(
-    '数据集 mpo_commit_achieve_rate · 表 themetis_data.mrp_business_delivery_complete_rate',
-  )
+  const statusHint = ref('数据集 mpo_commit_achieve_rate · SQL 聚合（bar_point / top / head）')
   const headEmpty = ref(false)
   const kpiDisplay = ref<string | null>(null)
   const metaText = ref('')
@@ -38,7 +32,6 @@ export function useCommitAchieve(opts: {
   const skeleton = ref(true)
   const chartsHaveData = ref(false)
 
-  let detailRows: DeliveryCompleteRow[] = []
   let loadSeq = 0
   let barChart: echarts.ECharts | null = null
 
@@ -106,12 +99,8 @@ export function useCommitAchieve(opts: {
     return true
   }
 
-  function paint() {
-    const view = commitAchieveBuildDashboard(detailRows, {
-      startDate: startDate.value,
-      endDate: endDate.value,
-      organizationCode: orgCode.value,
-    })
+  function paint(grainRows: ReturnType<typeof mapMpoGrainRows>) {
+    const view = buildCommitAchieveBoardFromGrain(grainRows)
     if (view.empty) {
       showChartError('当前日期区间与组织下无承诺达成率数据')
       return
@@ -120,7 +109,10 @@ export function useCommitAchieve(opts: {
     headEmpty.value = false
     kpiDisplay.value = formatPct(view.kpi)
     metaText.value = view.meta
-    topItems.value = view.top
+    topItems.value = view.top.map((t) => ({
+      name: t.name,
+      value: t.value != null ? Number(t.value) : null,
+    }))
     if (!barChart) {
       chartError.value = '图表未初始化'
       return
@@ -204,20 +196,17 @@ export function useCommitAchieve(opts: {
       await loadOrgChoices()
       const res = await api.runDataset(MpoDataConfig.datasets.commit, {}, runBody())
       if (seq !== loadSeq) return
-      detailRows = (res.rows || []).map(mapDeliveryCompleteRow)
-      const extra = commitAchieveOrganizationOptions(detailRows)
-      if (extra.length) {
-        orgChoices.value = [...new Set([...orgChoices.value, ...extra])].sort()
-      }
+      const grainRows = mapMpoGrainRows(res.rows || [])
       await nextTick()
       if (!(await ensureChart())) {
         showChartError('图表容器未就绪，请重试查询')
         return
       }
-      paint()
+      paint(grainRows)
       statusHint.value =
-        `已加载 ${detailRows.length} 行 · ${startDate.value}–${endDate.value}` +
-        (orgCode.value ? ` · 组织 ${orgCode.value}` : ' · 全部组织')
+        `已加载 ${grainRows.length} 行聚合结果 · ${startDate.value}–${endDate.value}` +
+        (orgCode.value ? ` · 组织 ${orgCode.value}` : ' · 全部组织') +
+        (res.truncated ? ' · 结果被截断' : '')
     } catch (e) {
       if (seq !== loadSeq) return
       showChartError(e instanceof Error ? e.message : '加载失败')

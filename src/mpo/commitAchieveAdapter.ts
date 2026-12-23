@@ -6,8 +6,6 @@ export const COMMIT_SOURCE_SUPPLIER = 'SYS_FIG_SUPPLIER_COMMIT_QTY'
 /** 叫料计划 */
 export const COMMIT_SOURCE_CALL = 'SYS_FIG_MATERIAL_CALL_QTY'
 
-export const COMMIT_TOP_LV1 = ['镜头模组', '一级料（电脑）', 'PCB', '结构件'] as const
-
 export type DeliveryCompleteRow = {
   planningPeriodCode: unknown
   jitPeriodCode: unknown
@@ -136,6 +134,22 @@ function totalsFromMap(map: Map<string, BucketQty>) {
   return { actual, denom, rate: ratePct(actual, denom) }
 }
 
+function topLv1ByAchieveRate(rows: DeliveryCompleteRow[], limit = 4) {
+  const lv1Names = new Set<string>()
+  rows.forEach((r) => {
+    const name = String(r.materialCategoryLv1 || '').trim()
+    if (name) lv1Names.add(name)
+  })
+  const ranked = [...lv1Names]
+    .map((name) => {
+      const lv1Rows = rows.filter((r) => String(r.materialCategoryLv1 || '').trim() === name)
+      return { name, value: totalsFromMap(mergeQty(lv1Rows)).rate }
+    })
+    .filter((x): x is { name: string; value: number } => x.value != null && Number.isFinite(x.value))
+    .sort((a, b) => b.value - a.value)
+  return ranked.slice(0, limit)
+}
+
 export function commitAchieveOrganizationOptions(rows: DeliveryCompleteRow[]) {
   const set = new Set<string>()
   ;(rows || []).forEach((row) => {
@@ -180,11 +194,7 @@ export function commitAchieveBuildDashboard(rows: DeliveryCompleteRow[], filters
       ? Math.round((nonzeroWeeks.reduce((a, b) => a + b, 0) / nonzeroWeeks.length) * 100) / 100
       : totalsFromMap(buckets).rate
 
-  const top: Array<{ name: string; value: number | null }> = []
-  COMMIT_TOP_LV1.forEach((lv1) => {
-    const lv1Rows = chartRows.filter((r) => String(r.materialCategoryLv1 || '').trim() === lv1)
-    top.push({ name: lv1, value: totalsFromMap(mergeQty(lv1Rows)).rate })
-  })
+  const top = topLv1ByAchieveRate(chartRows, 4)
 
   const vals = barData.filter((v): v is number => v != null && Number.isFinite(v))
   const peak = vals.length ? Math.max(...vals) : 0
