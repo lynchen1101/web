@@ -6,8 +6,7 @@ const props = defineProps<{ chart: ChartView; compact?: boolean }>()
 const width = 580
 const height = 280
 const pad = { l: 56, r: 20, t: 24, b: 40 }
-// 色盲友好色板 (Colorblind-friendly categorical palette)
-const palette = ['#4C72B0', '#DD8452', '#55A868', '#C44E52', '#8172B3', '#937860', '#64B5CD', '#CCB974']
+const palette = ['#507ff7', '#20a682', '#eea947', '#d95966', '#8272dc', '#43a8d1', '#5C6B82', '#D4A017']
 
 const typeLabel = computed(() => ({ bar: '柱状图', line: '折线图', pie: '饼图' })[props.chart.type] || '图表')
 
@@ -53,7 +52,7 @@ const hBars = computed(() => {
       h: 18,
       label: item.label,
       value: item.value,
-      color: index === 0 ? palette[0] : '#6B8EC4',
+      color: index === 0 ? palette[0] : '#88aafa',
     }
   })
 })
@@ -83,7 +82,7 @@ const bars = computed(() => {
   const innerW = width - pad.l - pad.r
   const innerH = height - pad.t - pad.b
   const slot = innerW / count
-  const gap = Math.min(14, slot * 0.3)
+  const gap = Math.max(slot - 48, slot * 0.5)
   return items.map((item, index) => {
     const h = (item.value / max.value) * innerH
     return {
@@ -186,8 +185,9 @@ function formatNum(value: number) {
       <line :x1="pad.l" :y1="pad.t" :x2="pad.l" :y2="height - pad.b" stroke="#cbd5e1" />
       <line :x1="pad.l" :y1="height - pad.b" :x2="width - pad.r" :y2="height - pad.b" stroke="#cbd5e1" />
       <template v-if="chart.type === 'line'">
+        <path v-if="linePoints.length > 1" :d="`${linePath} L${width-pad.r} ${height-pad.b} H${pad.l} Z`" fill="#507ff71a" />
         <path :d="linePath" fill="none" :stroke="palette[0]" stroke-width="2.5" />
-        <circle v-for="(point, index) in linePoints" :key="index" :cx="point.x" :cy="point.y" r="4" :fill="palette[0]">
+        <circle v-for="(point, index) in linePoints" :key="index" :cx="point.x" :cy="point.y" r="3.5" fill="white" :stroke="palette[0]" stroke-width="2">
           <title>{{ point.label }}: {{ point.value.toLocaleString() }}</title>
         </circle>
         <template v-if="linePoints.length <= 10">

@@ -114,6 +114,7 @@ export interface Template {
   dicts?: DataDict[]
   pivot?: ReportPivot
   link?: ReportLink
+  layout?: Array<'filter' | 'table' | 'chart'>
 }
 
 export interface Range {
@@ -121,6 +122,12 @@ export interface Range {
   c1: number
   r2: number
   c2: number
+}
+
+export function normalizeLayout(layout?: Array<string>) {
+  const allowed = ['filter', 'table', 'chart'] as const
+  if (!layout) return ['filter', 'table', 'chart'] as Array<(typeof allowed)[number]>
+  return layout.filter((item): item is (typeof allowed)[number] => allowed.includes(item as (typeof allowed)[number]))
 }
 
 export function cellKey(r: number, c: number) {
@@ -176,6 +183,7 @@ export function normalizeTemplate(input: Template): Template {
       rowLabels: (input.pivot.rowLabels || []).filter(Boolean),
     } : undefined,
     link: input.link?.masterDataset ? { ...input.link } : undefined,
+    layout: normalizeLayout(input.layout),
   }
 }
 

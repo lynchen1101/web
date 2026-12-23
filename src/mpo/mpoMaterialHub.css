@@ -1,0 +1,273 @@
+/* /material：MPS 浅色壳，不改变 ECharts 序列色 */
+.mpo-material-hub.mps-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.mpo-material-hub .mps-shell {
+  padding-bottom: 32px;
+}
+
+.mpo-material-hub .mps-header .report-heading h1 {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #1a2b52;
+  letter-spacing: 0.01em;
+}
+
+.mpo-material-hub .mps-header .report-heading p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--mps-muted);
+}
+
+.mpo-material-hub .mpo-hub-body {
+  min-width: 0;
+  margin-top: 4px;
+}
+
+.mpo-tab-fade-enter-active {
+  transition: opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1), transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.mpo-tab-fade-leave-active {
+  transition: opacity 0.14s ease-in;
+}
+
+.mpo-tab-fade-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.mpo-tab-fade-leave-to {
+  opacity: 0;
+}
+
+.mpo-material-hub .mpo-pr-page,
+.mpo-material-hub .mpo-mrp-accuracy {
+  min-height: 0;
+  padding: 0;
+  background: transparent !important;
+  color: var(--mps-text);
+}
+
+.mpo-material-hub .mpo-mrp-accuracy .panel,
+.mpo-material-hub .mpo-pr-page .panel,
+.mpo-material-hub .mpo-board-mount :deep(.panel) {
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+.mpo-material-hub label,
+.mpo-material-hub .board-query label,
+.mpo-material-hub .filters label,
+.mpo-material-hub .mpo-mrp-accuracy label {
+  color: #576882;
+  font-size: 12px;
+}
+
+.mpo-material-hub input:not([type='date']),
+.mpo-material-hub select,
+.mpo-material-hub textarea,
+.mpo-material-hub .sel,
+.mpo-material-hub .box,
+.mpo-material-hub .date-field,
+.mpo-material-hub .mpo-mrp-accuracy .date-field,
+.mpo-material-hub .mpo-mrp-accuracy .sel,
+.mpo-material-hub .mpo-mrp-accuracy .box {
+  color: #1f2937 !important;
+  background: #fff !important;
+  border: 1px solid #c7d0e0 !important;
+  border-radius: 8px;
+  color-scheme: light;
+}
+
+.mpo-material-hub .date-field input[type='date'],
+.mpo-material-hub .mpo-mrp-accuracy .date-field input[type='date'] {
+  color: #1f2937 !important;
+}
+
+.mpo-material-hub .mpo-mrp-accuracy.hub-light .date-field,
+.mpo-material-hub .board-query .date-field {
+  color-scheme: light !important;
+}
+
+.mpo-material-hub .mpo-mrp-accuracy.hub-light .date-field input[type='date']::-webkit-datetime-edit,
+.mpo-material-hub .mpo-mrp-accuracy.hub-light .date-field input[type='date']::-webkit-datetime-edit-fields-wrapper,
+.mpo-material-hub .mpo-mrp-accuracy.hub-light .date-field input[type='date']::-webkit-datetime-edit-text,
+.mpo-material-hub .mpo-mrp-accuracy.hub-light .date-field input[type='date']::-webkit-datetime-edit-month-field,
+.mpo-material-hub .mpo-mrp-accuracy.hub-light .date-field input[type='date']::-webkit-datetime-edit-day-field,
+.mpo-material-hub .mpo-mrp-accuracy.hub-light .date-field input[type='date']::-webkit-datetime-edit-year-field,
+.mpo-material-hub .board-query .date-field input[type='date']::-webkit-datetime-edit,
+.mpo-material-hub .board-query .date-field input[type='date']::-webkit-datetime-edit-fields-wrapper {
+  color: #1f2937 !important;
+}
+
+.mpo-material-hub .mpo-mrp-accuracy.hub-light .box {
+  color: #1f2937 !important;
+}
+
+.mpo-material-hub .btn,
+.mpo-material-hub .board-query button[type='submit'],
+.mpo-material-hub .mpo-mrp-accuracy .btn-refresh {
+  border-radius: 8px;
+  background: var(--mps-section-bar);
+  border: 0;
+  color: #fff;
+}
+
+.mpo-material-hub .mpo-message,
+.mpo-material-hub .meta,
+.mpo-material-hub .mpo-mrp-accuracy .hint,
+.mpo-material-hub .mpo-mrp-accuracy .meta,
+.mpo-material-hub .mpo-mrp-accuracy .sub,
+.mpo-material-hub .mpo-mrp-accuracy .chart-meta {
+  color: var(--mps-muted) !important;
+}
+
+.mpo-material-hub .mpo-mrp-accuracy h1,
+.mpo-material-hub .mpo-mrp-accuracy h2,
+.mpo-material-hub .mpo-mrp-accuracy .lead-title {
+  color: #1a2b52 !important;
+}
+
+.mpo-material-hub .mpo-mrp-accuracy .value {
+  color: #1a3d7f !important;
+}
+
+.mpo-material-hub .mpo-mrp-accuracy .status {
+  color: #1e7a4c !important;
+}
+
+.mpo-material-hub .mpo-mrp-accuracy .rules,
+.mpo-material-hub .mpo-mrp-accuracy .rules li,
+.mpo-material-hub .mpo-board-mount :deep(.note),
+.mpo-material-hub .mpo-board-mount :deep(.rules) {
+  color: #526178;
+}
+
+.mpo-material-hub .mpo-mrp-accuracy .mode-toggle button,
+.mpo-material-hub .mpo-mrp-accuracy .seg button {
+  color: #576882;
+  background: #f0f3f9;
+  border-color: #c7d0e0;
+}
+
+.mpo-material-hub .mpo-mrp-accuracy .mode-toggle button.active,
+.mpo-material-hub .mpo-mrp-accuracy .seg button.active {
+  color: var(--color-primary);
+  background: #fff;
+  font-weight: 600;
+}
+
+.mpo-material-hub .mpo-mrp-accuracy table th {
+  background: #f7f9fc;
+  color: #526178;
+}
+
+.mpo-material-hub .mpo-mrp-accuracy table td {
+  border-color: #edf1f6;
+  color: var(--mps-text);
+}
+
+.mpo-material-hub .mpo-mrp-accuracy table tbody tr:hover td {
+  background: #f5f8ff;
+}
+
+.mpo-material-hub .mpo-board-mount .chart-skel {
+  background: linear-gradient(180deg, #f0f3f9 0%, #fafbfd 100%);
+}
+
+.mpo-material-hub .mpo-mrp-accuracy .mpo-chart-error {
+  color: var(--mps-up);
+}
+
+.mpo-material-hub .mpo-mrp-accuracy.embed h1,
+.mpo-material-hub .mpo-mrp-accuracy.embed .hint {
+  display: none;
+}
+
+.mpo-material-hub .mpo-board-mount .chart {
+  position: relative;
+  z-index: 1;
+  height: 280px;
+  min-height: 280px;
+  width: 100%;
+}
+
+.mpo-material-hub .mpo-board-mount .chart-scroll .chart {
+  height: auto;
+  min-height: 200px;
+}
+
+.mpo-material-hub .mpo-board-mount .panel .topbar {
+  display: grid !important;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  min-height: unset;
+  padding: 0;
+  flex-wrap: unset;
+  background: transparent !important;
+}
+
+.mpo-material-hub .mpo-board-mount .panel .topbar .center {
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  gap: 10px;
+}
+
+.mpo-material-hub .mpo-board-mount .panel .topbar .meta {
+  justify-self: end;
+  text-align: right;
+  font-size: 12px;
+  color: var(--mps-muted) !important;
+}
+
+.mpo-material-hub .mpo-board-mount .panel .topbar .value {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1;
+  color: #1a3d7f !important;
+}
+
+.mpo-material-hub .mpo-board-mount .panel .topbar .status {
+  color: #1e7a4c !important;
+  font-size: 14px;
+}
+
+.mpo-material-hub .mpo-board-mount .chart-label,
+.mpo-material-hub .mpo-board-mount h2,
+.mpo-material-hub .mpo-board-mount .block-head h2 {
+  color: #1a2b52 !important;
+}
+
+.mpo-material-hub .mpo-board-mount .rules,
+.mpo-material-hub .mpo-board-mount .note {
+  color: #526178 !important;
+}
+
+.mpo-material-hub.mps-page .mpo-mrp-accuracy.hub-light {
+  min-height: 0 !important;
+  padding: 0 !important;
+  color: var(--mps-text) !important;
+  background: transparent !important;
+}
+
+.mpo-material-hub.mps-page .mpo-mrp-accuracy.hub-light .panel {
+  background: var(--color-card) !important;
+  border: 1px solid var(--color-border) !important;
+  border-radius: 14px;
+  box-shadow: none !important;
+}
+
+.mpo-material-hub.mps-page .mpo-mrp-accuracy.hub-light .mpo-trend-chart,
+.mpo-material-hub.mps-page .mpo-mrp-accuracy.hub-light .mpo-bars-chart,
+.mpo-material-hub.mps-page .mpo-mrp-accuracy.hub-light .mpo-bar-chart {
+  min-height: 280px;
+}

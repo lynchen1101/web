@@ -1,90 +1,9 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
+  <meta charset="utf-8">
   <title>加工计划变革进展看板</title>
-  <script>if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embed");</script>
-  <link rel="stylesheet" href="theme.css" />
+  <script src="/legacy-report.js"></script>
 </head>
-<body>
-  <h2 class="page-title">加工计划变革进展看板</h2>
-  <p class="hint">责任部门：PMC。点击切换「计划好 / 执行好」。</p>
-  <div class="query-row">
-    <div id="date-bar"></div>
-    <div id="filter-bar"></div>
-  </div>
-  <div class="seg" id="seg">
-    <button type="button" class="btn ghost on" data-view="计划好">计划好</button>
-    <button type="button" class="btn ghost" data-view="执行好">执行好</button>
-  </div>
-  <section class="panel" id="meters" style="margin-top:12px"></section>
-  <section class="panel" id="cards"></section>
-  <script src="../material-plan-ops/query-params.js"></script>
-  <script src="../material-plan-ops/query-api.js"></script>
-  <script src="data-config.js"></script>
-  <script src="pp-view.js"></script>
-  <script>
-    const V = PpView;
-    const FILTERS = ["org_year", "project", "factory"];
-    let rows = [];
-    let view = "计划好";
-    let filtersReady = false;
-    function bindFilters(list) {
-      if (filtersReady) return;
-      document.getElementById("filter-bar").innerHTML = V.selectBar([
-        { id: "org_year", label: "组织/年", values: V.uniq(list, (r) => r.attrs.orgYear) },
-        { id: "project", label: "项目", values: V.uniq(list, (r) => r.attrs.project) },
-        { id: "factory", label: "工厂", values: V.uniq(list, (r) => r.attrs.factory) }
-      ]);
-      document.getElementById("q-search").onclick = () => reload();
-      document.getElementById("q-reset").onclick = () => { V.resetSelects(FILTERS); reload(); };
-      filtersReady = true;
-    }
-    async function reload() {
-      const res = await V.load("change", filtersReady ? V.readSelects(FILTERS) : { start_date: document.getElementById("start_date").value, end_date: document.getElementById("end_date").value });
-      rows = res.rows;
-      bindFilters(rows);
-      render();
-    }
-    function render() {
-      const meters = V.of(rows, "meter", view);
-      const groups = [];
-      meters.forEach((r) => {
-        const g = r.metric_text || "指标";
-        let box = groups.find((x) => x.name === g);
-        if (!box) { box = { name: g, items: [] }; groups.push(box); }
-        box.items.push(r);
-      });
-      document.getElementById("meters").innerHTML = groups.map((g) => {
-        const items = g.items.map((r) => {
-          const cur = r.metric_num == null ? null : V.num(r.metric_num);
-          const target = r.metric_num2 == null ? null : V.num(r.metric_num2);
-          const pending = r.attrs && r.attrs.pending;
-          const ok = r.attrs && r.attrs.ok === true;
-          const bad = r.attrs && r.attrs.ok === false;
-          const width = pending || target == null || cur == null ? 8 : Math.max(4, Math.min(100, (cur / Math.max(target, cur, 1)) * 100));
-          const cls = pending ? "" : bad ? "bad" : ok ? "" : "warn";
-          const right = pending ? "待定" : (cur + (String(r.bucket_key).includes("比例") || String(r.bucket_key).includes("率") || String(r.bucket_key).includes("Unrelease") ? "%" : "") + (target == null ? "" : " → " + target));
-          return '<div class="meter"><div class="row"><span>' + r.bucket_key + '</span><b>' + right + '</b></div><div class="bar ' + cls + '"><span style="width:' + width + '%"></span></div></div>';
-        }).join("");
-        return '<h3 class="h2">' + g.name + "</h3>" + items;
-      }).join("");
-      const cards = V.of(rows, "card", "执行好");
-      document.getElementById("cards").innerHTML = view === "执行好"
-        ? '<h3 class="h2">业务结果</h3><div class="cards">' + cards.map((c) => '<div class="card"><b>' + c.bucket_key + '</b><span class="hint">' + (c.metric_text || "待接入") + "</span></div>").join("") + "</div>"
-        : "";
-    }
-    document.getElementById("seg").onclick = (e) => {
-      const btn = e.target.closest("button");
-      if (!btn) return;
-      view = btn.dataset.view;
-      document.querySelectorAll("#seg button").forEach((b) => b.classList.toggle("on", b === btn));
-      render();
-    };
-    document.getElementById("date-bar").innerHTML = V.dateBar();
-    reload().catch((e) => {
-      document.body.insertAdjacentHTML("beforeend", '<p class="hint">' + e.message + "</p>");
-    });
-  </script>
-</body>
+<body><a href="/reports">返回报表管理</a></body>
 </html>

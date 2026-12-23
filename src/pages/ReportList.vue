@@ -1,18 +1,26 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { NButton, NDropdown, NInput, NModal, NPagination, NSelect, type DropdownOption } from 'naive-ui'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
+import { boardEntry, boardHref, isBoard } from '../reportKind'
+import PageSpin from '../components/PageSpin.vue'
 import type { Category, ReportSummary } from '../types'
 
 const pageSize = 10
 const router = useRouter()
+const route = useRoute()
 const reports = ref<ReportSummary[]>([])
 const categories = ref<Category[]>([])
 const categoryFilter = ref('all')
-const rootOpen = ref(true)
 const menu = ref<{ x: number; y: number; id: number | null; mode: 'actions' | 'name'; draft: string; action: 'add' | 'edit' } | null>(null)
 const selected = ref<number[]>([])
-const moveDialog = ref<HTMLDialogElement | null>(null)
+const showMove = ref(false)
+const showCreate = ref(false)
+const keyword = ref('')
+const kindFilter = ref<'all' | 'sheet' | 'board'>('all')
+const createForm = ref({ name: '', kind: 'sheet', entryPath: '' })
+const createError = ref('')
 const moveTarget = ref('')
 const moveError = ref('')
 const moving = ref(false)
@@ -20,12 +28,19 @@ const expanded = ref<Record<number, boolean>>({})
 const recycle = ref(false)
 const error = ref('')
 const loading = ref(false)
+const listLoading = ref(false)
 const page = ref(1)
 
 const visible = computed(() => reports.value.filter((report) => {
-  if (categoryFilter.value === 'all') return true
-  if (categoryFilter.value === 'none') return !report.categoryId
-  return String(report.categoryId) === categoryFilter.value
+  if (!recycle.value) {
+    if (categoryFilter.value === 'none' && report.categoryId) return false
+    if (categoryFilter.value !== 'all' && categoryFilter.value !== 'none' && String(report.categoryId) !== categoryFilter.value) return false
+    if (kindFilter.value === 'board' && !reportIsBoard(report)) return false
+    if (kindFilter.value === 'sheet' && reportIsBoard(report)) return false
+  }
+  const query = keyword.value.trim().toLowerCase()
+  if (!query) return true
+  return `${report.name} ${report.description ?? ''}`.toLowerCase().includes(query)
 }))
 
 const pageCount = computed(() => Math.max(1, Math.ceil(visible.value.length / pageSize)))
@@ -60,8 +75,52 @@ const selectedFolder = computed(() => {
   return categories.value.find((category) => String(category.id) === categoryFilter.value) ?? null
 })
 
+const listTitle = computed(() => {
+  if (recycle.value) return '回收站'
+  if (categoryFilter.value === 'none') return '未分类'
+  return selectedFolder.value?.name || '全部报表'
+})
+
+function folderCount(id: number | 'all' | 'none') {
+  if (recycle.value) return 0
+  return reports.value.filter((report) => {
+    if (id === 'all') return true
+    if (id === 'none') return !report.categoryId
+    return report.categoryId === id
+  }).length
+}
+
+function rowMenu(report: ReportSummary): DropdownOption[] {
+  if (recycle.value) {
+    return [
+      { label: '还原', key: 'restore' },
+      { label: '彻底删除', key: 'purge' },
+    ]
+  }
+  const options: DropdownOption[] = [
+    { label: reportIsBoard(report) ? '编辑' : '设计', key: 'design' },
+  ]
+  if (!reportIsBoard(report)) options.push({ label: '预览', key: 'preview' })
+  if (boardHref(report)) options.push({ label: '看板', key: 'board' })
+  options.push({ label: '复制', key: 'copy' })
+  return options
+}
+
+function onRowAction(report: ReportSummary, key: string) {
+  if (key === 'design') void router.push(`/designer/${report.id}`)
+  if (key === 'preview') void router.push(`/preview/${report.id}`)
+  if (key === 'board') openReportBoard(report)
+  if (key === 'copy') void duplicate(report.id)
+  if (key === 'restore') void restore(report.id)
+  if (key === 'purge') void purge(report.id)
+}
+
 function categoryLabel(id?: number | null) {
   return categories.value.find((item) => item.id === id)?.name || '未分类'
+}
+
+function reportIsBoard(report: ReportSummary) {
+  return categoryLabel(report.categoryId) === '主计划报表' || isBoard(report)
 }
 
 function clampPage() {
@@ -71,25 +130,59 @@ function clampPage() {
 
 async function load() {
   error.value = ''
-  categories.value = await api.listCategories()
-  reports.value = recycle.value ? await api.listRecycle() : await api.listReports()
-  selected.value = []
-  clampPage()
+  listLoading.value = true
+  try {
+    categories.value = await api.listCategories()
+    reports.value = recycle.value ? await api.listRecycle() : await api.listReports()
+    selected.value = []
+    clampPage()
+  } finally {
+    listLoading.value = false
+  }
 }
 
-function openBoard(id: number) {
-  window.location.href = `/yunying-visual.html?id=${id}`
+function openReportBoard(report: ReportSummary) {
+  const href = boardHref(report)
+  if (!href) return
+  const url = new URL(href, location.origin)
+  url.searchParams.set('from', 'reports')
+  const path = url.pathname + url.search + url.hash
+  if (url.pathname.startsWith('/material-plan/')) {
+    void router.push(path)
+    return
+  }
+  window.location.href = path
+}
+
+function openCreate() {
+  const folderIsBoard = selectedFolder.value?.name === '主计划报表'
+  createForm.value = { name: '', kind: folderIsBoard ? 'board' : 'sheet', entryPath: '' }
+  createError.value = ''
+  showCreate.value = true
+}
+
+function closeCreate() {
+  if (loading.value) return
+  showCreate.value = false
 }
 
 async function create() {
+  const kind = createForm.value.kind === 'board' ? 'board' : 'sheet'
+  const entryPath = kind === 'board' ? createForm.value.entryPath.trim() : ''
+  if (entryPath && !entryPath.startsWith('/')) {
+    createError.value = '看板地址需要以 / 开头'
+    return
+  }
   loading.value = true
+  createError.value = ''
   error.value = ''
   try {
     const categoryId = selectedFolder.value?.id ?? null
-    const report = await api.createReport('未命名报表', '', categoryId)
-    await router.push({ path: `/designer/${report.id}`, query: { new: '1' } })
+    const report = await api.createReport(createForm.value.name.trim() || '未命名报表', '', categoryId, kind, entryPath || null)
+    showCreate.value = false
+    await router.push(`/designer/${report.id}`)
   } catch (err) {
-    error.value = err instanceof Error ? err.message : '创建失败'
+    createError.value = err instanceof Error ? err.message : '创建失败'
   } finally {
     loading.value = false
   }
@@ -100,7 +193,13 @@ async function duplicate(id: number) {
   try {
     const detail = await api.getReport(id)
     const copyName = `${detail.name} 副本`.slice(0, 128)
-    const created = await api.createReport(copyName, detail.description ?? '', detail.categoryId ?? null)
+    const created = await api.createReport(
+      copyName,
+      detail.description ?? '',
+      detail.categoryId ?? null,
+      reportIsBoard(detail) ? 'board' : 'sheet',
+      boardEntry(detail),
+    )
     await api.updateReport(created.id, {
       name: copyName,
       description: detail.description,
@@ -191,7 +290,6 @@ async function submitMenu() {
       await api.renameCategory(id, name)
     } else {
       await api.createCategory(name, id)
-      rootOpen.value = true
       if (id != null) expanded.value = { ...expanded.value, [id]: true }
     }
     await load()
@@ -223,20 +321,12 @@ function openMove() {
   closeMenu()
   moveTarget.value = ''
   moveError.value = ''
-  moveDialog.value?.showModal()
+  showMove.value = true
 }
 
 function closeMove() {
   if (moving.value) return
-  moveDialog.value?.close()
-}
-
-function onMoveCancel(event: Event) {
-  if (moving.value) event.preventDefault()
-}
-
-function onMoveBackdrop(event: MouseEvent) {
-  if (event.target === moveDialog.value) closeMove()
+  showMove.value = false
 }
 
 async function confirmMove() {
@@ -248,7 +338,7 @@ async function confirmMove() {
     await api.moveReports(selected.value, categoryId)
     categoryFilter.value = categoryId == null ? 'none' : String(categoryId)
     moveTarget.value = ''
-    moveDialog.value?.close()
+    showMove.value = false
     await load()
   } catch (err) {
     moveError.value = err instanceof Error ? err.message : '移动失败'
@@ -269,9 +359,20 @@ function togglePage(checked: boolean) {
 }
 
 function selectFolder(id: string) {
+  const leavingRecycle = recycle.value
+  recycle.value = false
   categoryFilter.value = id
   page.value = 1
+  if (leavingRecycle) {
+    load().catch((err: Error) => {
+      error.value = err.message
+    })
+  }
 }
+
+watch([keyword, kindFilter], () => {
+  page.value = 1
+})
 
 function toggleExpand(id: number) {
   expanded.value = { ...expanded.value, [id]: expanded.value[id] === false }
@@ -296,39 +397,55 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
 </script>
 
 <template>
-  <div class="page">
-    <header class="topbar">
-      <span class="brand">报表管理平台</span>
+  <PageSpin :show="listLoading" fill content-class="page">
+    <Teleport defer to="#workspace-actions">
       <span class="spacer"></span>
-      <button :class="{ active: !recycle }" @click="showRecycle(false)">报表</button>
-      <button :class="{ active: recycle }" @click="showRecycle(true)">回收站</button>
-    </header>
+      <n-input v-model:value="keyword" class="topbar-search" placeholder="搜索报表或说明" clearable />
+      <n-button v-if="!recycle" type="primary" :disabled="loading" @click="openCreate">新建报表</n-button>
+    </Teleport>
+
     <p v-if="error" class="banner">{{ error }}</p>
     <div class="browser">
       <aside class="folder-tree" @contextmenu.prevent>
+        <div class="tree-label">文件夹</div>
         <ul class="tree">
           <li>
-            <div class="tree-node" :class="{ active: categoryFilter === 'all' }" @click="selectFolder('all')" @contextmenu.stop.prevent="openMenu($event, null)">
-              <button type="button" class="tree-caret" :aria-label="rootOpen ? '收起' : '展开'" @click.stop="rootOpen = !rootOpen">{{ rootOpen ? '▾' : '▸' }}</button>
-              <svg class="folder-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5A1.5 1.5 0 0 1 3 2h3.2L7.5 3.6H13A1.5 1.5 0 0 1 14.5 5.1v6.8a1.5 1.5 0 0 1-1.5 1.5H3a1.5 1.5 0 0 1-1.5-1.5z" /></svg>
-              <span>文件夹</span>
+            <div class="tree-node" :class="{ active: !recycle && categoryFilter === 'all' }" @click="selectFolder('all')" @contextmenu.stop.prevent="openMenu($event, null)">
+              <span class="tree-caret"></span>
+              <span class="node-label">全部报表</span>
+              <em v-if="!recycle" class="node-count">{{ folderCount('all') }}</em>
             </div>
-            <ul v-show="rootOpen">
-              <li v-for="folder in folderRows" :key="folder.id">
-                <div class="tree-node" :class="{ active: categoryFilter === String(folder.id) }" :style="{ paddingLeft: `${8 + folder.depth * 16}px` }" @click="selectFolder(String(folder.id))" @contextmenu.stop.prevent="openMenu($event, folder.id)">
-                  <button v-if="folder.hasChildren" type="button" class="tree-caret" :aria-label="expanded[folder.id] === false ? '展开' : '收起'" @click.stop="toggleExpand(folder.id)">{{ expanded[folder.id] === false ? '▸' : '▾' }}</button>
-                  <span v-else class="tree-caret"></span>
-                  <svg class="folder-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5A1.5 1.5 0 0 1 3 2h3.2L7.5 3.6H13A1.5 1.5 0 0 1 14.5 5.1v6.8a1.5 1.5 0 0 1-1.5 1.5H3a1.5 1.5 0 0 1-1.5-1.5z" /></svg>
-                  <span>{{ folder.name }}</span>
-                </div>
-              </li>
-            </ul>
+          </li>
+          <li v-for="folder in folderRows" :key="folder.id">
+            <div class="tree-node" :class="{ active: !recycle && categoryFilter === String(folder.id) }" :style="{ paddingLeft: `${8 + folder.depth * 16}px` }" @click="selectFolder(String(folder.id))" @contextmenu.stop.prevent="openMenu($event, folder.id)">
+              <button v-if="folder.hasChildren" type="button" class="tree-caret" :aria-label="expanded[folder.id] === false ? '展开' : '收起'" @click.stop="toggleExpand(folder.id)">{{ expanded[folder.id] === false ? '▸' : '▾' }}</button>
+              <span v-else class="tree-caret"></span>
+              <span class="node-label">{{ folder.name }}</span>
+              <em v-if="!recycle" class="node-count">{{ folderCount(folder.id) }}</em>
+            </div>
           </li>
           <li>
-            <div class="tree-node" :class="{ active: categoryFilter === 'none' }" @click="selectFolder('none')">
+            <div class="tree-node" :class="{ active: !recycle && categoryFilter === 'none' }" @click="selectFolder('none')">
               <span class="tree-caret"></span>
-              <svg class="folder-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5A1.5 1.5 0 0 1 3 2h3.2L7.5 3.6H13A1.5 1.5 0 0 1 14.5 5.1v6.8a1.5 1.5 0 0 1-1.5 1.5H3a1.5 1.5 0 0 1-1.5-1.5z" /></svg>
-              <span>未分类</span>
+              <span class="node-label">未分类</span>
+              <em v-if="!recycle" class="node-count">{{ folderCount('none') }}</em>
+            </div>
+          </li>
+        </ul>
+        <ul class="tree">
+          <li>
+            <div class="tree-node" :class="{ active: route.path === '/reports/params' }" @click="router.push('/reports/params')">
+              <span class="tree-caret"></span>
+              <span class="node-label">参数配置</span>
+            </div>
+          </li>
+        </ul>
+        <div class="tree-split"></div>
+        <ul class="tree">
+          <li>
+            <div class="tree-node" :class="{ active: recycle }" @click="showRecycle(true)">
+              <span class="tree-caret"></span>
+              <span class="node-label">回收站</span>
             </div>
           </li>
         </ul>
@@ -345,80 +462,93 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
         </div>
       </aside>
       <main class="list-wrap">
-        <div v-if="!recycle" class="inline">
-          <button class="primary" :disabled="loading" @click="create">新建报表</button>
-          <button type="button" :disabled="!selected.length" @click="openMove">移动</button>
-          <button type="button" class="danger" :disabled="!selected.length" @click="removeSelected">删除</button>
+        <div class="list-head">
+          <div>
+            <h1>{{ listTitle }}</h1>
+            <p class="muted">{{ visible.length }} 张<span v-if="!recycle"> · 点名称进入设计</span></p>
+          </div>
+          <div v-if="!recycle" class="seg" role="tablist" aria-label="报表类型">
+            <button type="button" :class="{ active: kindFilter === 'all' }" @click="kindFilter = 'all'">全部</button>
+            <button type="button" :class="{ active: kindFilter === 'sheet' }" @click="kindFilter = 'sheet'">普通报表</button>
+            <button type="button" :class="{ active: kindFilter === 'board' }" @click="kindFilter = 'board'">可视化看板</button>
+          </div>
         </div>
         <section class="panel">
           <table class="table">
             <thead>
               <tr>
-                <th v-if="!recycle"><input type="checkbox" :checked="pageAllChecked" aria-label="选择本页" @change="togglePage(($event.target as HTMLInputElement).checked)" /></th>
+                <th v-if="!recycle" class="col-check"><input type="checkbox" :checked="pageAllChecked" aria-label="选择本页" @change="togglePage(($event.target as HTMLInputElement).checked)" /></th>
                 <th>名称</th>
-                <th>分类</th>
-                <th>说明</th>
-                <th>{{ recycle ? '删除时间' : '更新时间' }}</th>
-                <th></th>
+                <th class="col-kind">类型</th>
+                <th class="col-time">{{ recycle ? '删除时间' : '更新' }}</th>
+                <th class="col-more"></th>
               </tr>
             </thead>
             <tbody>
               <tr v-if="pageRows.length === 0">
-                <td :colspan="recycle ? 5 : 6" class="muted">{{ recycle ? '回收站是空的。' : '还没有报表。' }}</td>
+                <td :colspan="recycle ? 4 : 5" class="muted">{{ recycle ? '回收站是空的。' : '还没有报表。' }}</td>
               </tr>
               <tr v-for="report in pageRows" :key="report.id">
                 <td v-if="!recycle"><input type="checkbox" :checked="selected.includes(report.id)" :aria-label="`选择${report.name}`" @change="toggle(report.id, ($event.target as HTMLInputElement).checked)" /></td>
-                <td>{{ report.name }}</td>
-                <td>{{ categoryLabel(report.categoryId) }}</td>
-                <td>{{ report.description }}</td>
-                <td>{{ recycle ? report.deletedAt : report.updatedAt }}</td>
                 <td>
-                  <div class="row-actions">
-                    <template v-if="recycle">
-                      <button @click="restore(report.id)">还原</button>
-                      <button class="danger" @click="purge(report.id)">彻底删除</button>
-                    </template>
-                    <template v-else>
-                      <button @click="router.push(`/designer/${report.id}`)">设计</button>
-                      <button @click="router.push(`/preview/${report.id}`)">预览</button>
-                      <button v-if="report.name.includes('运营一致性')" @click="openBoard(report.id)">看板</button>
-                      <button @click="duplicate(report.id)">复制</button>
-                    </template>
-                  </div>
+                  <button v-if="!recycle" type="button" class="name-link" @click="router.push(`/designer/${report.id}`)">{{ report.name }}</button>
+                  <div v-else class="name-cell">{{ report.name }}</div>
+                  <div class="muted">{{ report.description || '暂无说明' }}</div>
+                </td>
+                <td><span class="kind-tag" :class="{ board: reportIsBoard(report) }">{{ reportIsBoard(report) ? '看板' : '报表' }}</span></td>
+                <td class="muted col-time">{{ (recycle ? report.deletedAt : report.updatedAt)?.slice(5, 16) }}</td>
+                <td>
+                  <n-dropdown trigger="click" :options="rowMenu(report)" @select="(key: string) => onRowAction(report, key)">
+                    <button type="button" class="more" :aria-label="`${report.name}的操作`">···</button>
+                  </n-dropdown>
                 </td>
               </tr>
             </tbody>
           </table>
+          <div v-if="!recycle && selected.length" class="bulk">
+            <span>已选 {{ selected.length }} 张</span>
+            <button type="button" @click="openMove">移动</button>
+            <button type="button" class="danger" @click="removeSelected">删除</button>
+          </div>
           <div class="pager">
-            <button type="button" :disabled="page <= 1" @click="page--">上一页</button>
-            <span class="muted">第 {{ page }} / {{ pageCount }} 页，共 {{ visible.length }} 条</span>
-            <button type="button" :disabled="page >= pageCount" @click="page++">下一页</button>
+            <n-pagination v-model:page="page" :page-size="pageSize" :item-count="visible.length" :page-slot="5" />
           </div>
         </section>
       </main>
     </div>
-    <dialog ref="moveDialog" class="move-dialog" aria-labelledby="move-title" @click="onMoveBackdrop" @cancel="onMoveCancel">
-      <div class="move-dialog-card">
-        <h2 id="move-title">移动到</h2>
-        <p class="muted">已选 {{ selected.length }} 张报表</p>
-        <div class="move-folders" role="listbox" aria-label="文件夹">
-          <button type="button" class="tree-node" role="option" :aria-selected="moveTarget === 'none'" :class="{ active: moveTarget === 'none' }" @click="moveTarget = 'none'">
-            <span class="tree-caret"></span>
-            <svg class="folder-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5A1.5 1.5 0 0 1 3 2h3.2L7.5 3.6H13A1.5 1.5 0 0 1 14.5 5.1v6.8a1.5 1.5 0 0 1-1.5 1.5H3a1.5 1.5 0 0 1-1.5-1.5z" /></svg>
-            <span>未分类</span>
-          </button>
-          <button v-for="folder in folderRows" :key="folder.id" type="button" class="tree-node" role="option" :aria-selected="moveTarget === String(folder.id)" :class="{ active: moveTarget === String(folder.id) }" :style="{ paddingLeft: `${8 + folder.depth * 16}px` }" @click="moveTarget = String(folder.id)">
-            <span class="tree-caret"></span>
-            <svg class="folder-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5A1.5 1.5 0 0 1 3 2h3.2L7.5 3.6H13A1.5 1.5 0 0 1 14.5 5.1v6.8a1.5 1.5 0 0 1-1.5 1.5H3a1.5 1.5 0 0 1-1.5-1.5z" /></svg>
-            <span>{{ folder.name }}</span>
-          </button>
-        </div>
-        <p v-if="moveError" class="banner">{{ moveError }}</p>
-        <div class="inline move-actions">
-          <button type="button" :disabled="moving" @click="closeMove">取消</button>
-          <button type="button" class="primary" :disabled="moveTarget === '' || moving" @click="confirmMove">确定</button>
-        </div>
+    <n-modal v-model:show="showCreate" preset="card" title="新建报表" style="width: 420px" :mask-closable="!loading">
+      <div class="form">
+        <label>名称<n-input v-model:value="createForm.name" placeholder="未命名报表" /></label>
+        <label>类型
+          <n-select v-model:value="createForm.kind" :options="[{ label: '普通报表', value: 'sheet' }, { label: '可视化看板', value: 'board' }]" />
+        </label>
+        <label v-if="createForm.kind === 'board'">看板地址<n-input v-model:value="createForm.entryPath" placeholder="/operations/{id}" /></label>
+        <p v-if="createError" class="banner">{{ createError }}</p>
       </div>
-    </dialog>
-  </div>
+      <template #footer>
+        <div class="inline move-actions">
+          <n-button :disabled="loading" @click="closeCreate">取消</n-button>
+          <n-button type="primary" :disabled="loading" @click="create">确定</n-button>
+        </div>
+      </template>
+    </n-modal>
+    <n-modal v-model:show="showMove" preset="card" title="移动到" style="width: 420px" :mask-closable="!moving">
+      <p class="muted">已选 {{ selected.length }} 张报表</p>
+      <div class="move-folders" role="listbox" aria-label="文件夹">
+        <button type="button" class="tree-node" role="option" :aria-selected="moveTarget === 'none'" :class="{ active: moveTarget === 'none' }" @click="moveTarget = 'none'">
+          <span class="node-label">未分类</span>
+        </button>
+        <button v-for="folder in folderRows" :key="folder.id" type="button" class="tree-node" role="option" :aria-selected="moveTarget === String(folder.id)" :class="{ active: moveTarget === String(folder.id) }" :style="{ paddingLeft: `${8 + folder.depth * 16}px` }" @click="moveTarget = String(folder.id)">
+          <span class="node-label">{{ folder.name }}</span>
+        </button>
+      </div>
+      <p v-if="moveError" class="banner">{{ moveError }}</p>
+      <template #footer>
+        <div class="inline move-actions">
+          <n-button :disabled="moving" @click="closeMove">取消</n-button>
+          <n-button type="primary" :disabled="moveTarget === '' || moving" @click="confirmMove">确定</n-button>
+        </div>
+      </template>
+    </n-modal>
+  </PageSpin>
 </template>

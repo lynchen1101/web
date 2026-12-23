@@ -88,20 +88,35 @@
     "期次释放率 = 该期次「不调整释放 PR 条数」÷ 该期次「建议 PR 总条数」",
     "区间总释放率 = Σ「不调整释放 PR 条数」÷ Σ「建议 PR 总条数」",
     "统计范围：所选日期区间内全球计划期次，可按组织筛选",
-    "剔除规则：zixiang.wu、xingxing.huang、xiaohua.ao、tommy.long、meixia.liu、lily.xiong、johnny.huang、hunter.cheung、hongyi.fang、duke.chen",
-    "计划员为空保留并归入「未指定计划员」",
-    "数据源：MrpPrReleaseRates（releasePrCnt / totalPrCnt）"
+    "计划员为空保留并归入「未指定计划员」"
   ];
+
+  function releaseRateAxisMax(values) {
+    const nums = (values || []).map((x) => Number(x)).filter((x) => Number.isFinite(x));
+    if (!nums.length) return undefined;
+    const peak = Math.max(...nums);
+    if (peak <= 0) return undefined;
+    return Math.round(peak * 1.08 * 100) / 100;
+  }
 
   function buildPr(rows) {
     const g = byGrain(norm(rows));
     const line = sorted(g.line_point || []);
     const weeks = line.map((r) => r.bucket_key);
     const trend = line.map((r) => Number(r.metric_num));
-    const barRows = sorted(g.bar_h_point || []);
-    const seriesNames = [...new Set((g.multi_point || []).map((r) => r.series_key))];
+    const barRows = sorted(g.bar_h_point || []).sort(
+      (a, b) => Number(b.metric_num) - Number(a.metric_num)
+    );
+    const barCount = barRows.length;
+    const seriesNames = barRows.map((r) => r.series_key);
+    [...new Set((g.multi_point || []).map((r) => r.series_key))].forEach((name) => {
+      if (!seriesNames.includes(name)) seriesNames.push(name);
+    });
     const kpiVal = weightedPct(line, "metric_num", "metric_num2");
     const prTotal = line.reduce((s, r) => s + (Number(r.metric_num2) || 0), 0);
+    const multi = g.multi_point || [];
+    const periodTrendMax = releaseRateAxisMax(trend);
+    const plannerTrendMax = releaseRateAxisMax(multi.map((r) => Number(r.metric_num)));
     return {
       title: "PR直接释放率",
       kpi: fmtPctNum(kpiVal, 1),
@@ -114,10 +129,11 @@
           sub: "上：按期次趋势；中：按计划员释放率从高到低；下：各计划员释放率趋势",
           rules: rulesPr,
           chartLabel: "BY计划期次",
-          chart: { name: "直接释放率", categories: weeks, data: trend, min: 0, max: 100 }
+          chart: { name: "直接释放率", categories: weeks, data: trend, min: 0, max: periodTrendMax }
         },
         {
           title: "BY计划员 · 释放率从高到低",
+          tools: '<span class="chart-meta">' + barCount + "位（释放率降序，可滚动）</span>",
           chart: {
             type: "bar",
             horizontal: true,
@@ -125,18 +141,26 @@
             categories: barRows.map((r) => r.series_key),
             data: barRows.map((r) => Number(r.metric_num)),
             min: 0,
-            max: 100
+            max: 100,
+            scrollable: true,
+            visibleRows: 11,
+            rowHeight: 32
           }
         },
         {
           title: "BY计划员 · 释放率趋势",
+          tools:
+            '<span class="chart-meta">' + seriesNames.length + "位计划员（全部趋势）</span>",
           chart: {
             categories: weeks,
             min: 0,
-            max: 100,
+            max: plannerTrendMax,
+            legendScroll: true,
             series: seriesNames.map((name) => ({
               name,
-              data: sorted((g.multi_point || []).filter((r) => r.series_key === name)).map((r) => Number(r.metric_num))
+              data: sorted((g.multi_point || []).filter((r) => r.series_key === name)).map((r) =>
+                Number(r.metric_num)
+              )
             }))
           }
         }
@@ -311,7 +335,7 @@
             "剔除规则 3：料号以 MC 开头，且业务大类为委外，且计划员为空的料号不纳入计算",
             "汇总：LV3 业务分层 → 单料号波动率算术平均；LV2/LV1 逐层取下层平均",
             "固定窗口：10月 2026-09-28–2026-10-26；11月 2026-11-02–2026-11-23；12月 2026-11-30–2026-12-28",
-            "数据源：MrpDemandMaterialWaveRates + 业务分类映射"
+            "数据源：themetis_data.mrp_business_kpi_wave_rate"
           ],
           chart: { categories: weeks, data: lv1, min: 0, max: 100 }
         },

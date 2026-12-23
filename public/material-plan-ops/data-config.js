@@ -3,14 +3,25 @@
   global.MpoDataConfig = {
     datasets: {
     pr: 7,
+    pr_orgs: 196,
+    pr_planner_trend: 296,
     forecast: 8,
+    forecast_lv2: 297,
+    forecast_lv3: 298,
+    forecast_orgs: 281,
     call: 9,
+    call_orgs: 204,
     urgent: 10,
     wave: 11,
+    wave_orgs: 307,
     fulfill: 12,
     commit: 13,
+    commit_orgs: 239,
     manual_rp: 14,
-    mrp_accuracy: 6
+    manual_rp_orgs: 249,
+    mrp_accuracy: 6,
+    mrp_accuracy_orgs: 299,
+    mrp_accuracy_periods: 195
 }
   };
 })(typeof window !== "undefined" ? window : globalThis);

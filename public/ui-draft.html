@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>报表管理平台 · 精修设计稿</title>
+  <style>
+    :root {
+      --ink: #1a2b52;
+      --navy: #1a3d7f;
+      --navy-2: #2f5fa8;
+      --paper: #f4f6f9;
+      --line: #e6ebf2;
+      --muted: #66758a;
+      --card: #fff;
+      --good: #17663a;
+      --good-bg: #e7f6ee;
+      --alert: #b42318;
+      --alert-bg: #fdecea;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 196px 1fr;
+      background: #e8edf3;
+      color: var(--ink);
+      font: 13px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    nav.rail {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      padding: 22px 14px;
+      background: #f7f8fb;
+      border-right: 1px solid #d9e0ea;
+    }
+    nav.rail strong { display: block; font-size: 14px; }
+    nav.rail p { margin: 6px 0 16px; color: var(--muted); font-size: 12px; }
+    nav.rail button {
+      display: block;
+      width: 100%;
+      margin-bottom: 2px;
+      padding: 8px 10px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: #344054;
+      text-align: left;
+      cursor: pointer;
+    }
+    nav.rail button.on { background: #fff; color: var(--navy); font-weight: 650; box-shadow: 0 1px 2px rgb(26 43 82 / 6%); }
+    main { padding: 28px 36px 64px; }
+    .caption { max-width: 1120px; margin: 0 0 14px; color: #475467; }
+    .caption b { color: var(--ink); }
+    .screen { display: none; }
+    .screen.on { display: block; }
+    .frame {
+      width: min(1120px, 100%);
+      min-height: 720px;
+      background: var(--paper);
+      border: 1px solid #d5dde8;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 18px 40px rgb(26 43 82 / 8%);
+    }
+    .bar {
+      height: 56px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 16px;
+      background: #fff;
+      border-bottom: 1px solid var(--line);
+    }
+    .mark {
+      width: 18px; height: 18px; border-radius: 5px; background: var(--navy); flex: none;
+      box-shadow: inset 0 7px 0 -5px #fff, inset 0 11px 0 -9px #fff;
+    }
+    .brand { font-weight: 700; letter-spacing: -0.01em; }
+    .grow { flex: 1; }
+    .search {
+      width: 240px; height: 32px; display: flex; align-items: center; gap: 8px;
+      padding: 0 10px; border: 1px solid #d5dce6; border-radius: 8px; background: #fff; color: #98a2b3;
+    }
+    .btn {
+      height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #d5dce6;
+      background: #fff; color: var(--ink); display: inline-flex; align-items: center;
+    }
+    .btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; }
+    .btn.quiet { border-color: transparent; background: transparent; color: #344054; }
+    .crumb { color: var(--muted); }
+    .sep { color: #c5ceda; }
+    .title-type { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; }
+    .pill {
+      height: 28px; display: inline-flex; align-items: center; padding: 0 10px;
+      border-radius: 999px; background: #eef3fb; color: var(--navy); font-size: 12px; font-weight: 650;
+    }
+    .path {
+      height: 32px; min-width: 180px; display: flex; align-items: center; padding: 0 10px;
+      border-radius: 8px; background: #f4f6f9; color: #344054; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px;
+    }
+
+    .split { display: flex; min-height: 664px; }
+    .folders { width: 220px; padding: 18px 12px; background: #f7f8fb; border-right: 1px solid var(--line); }
+    .folders .label { margin: 4px 8px 8px; color: #98a2b3; font-size: 11px; letter-spacing: 0.08em; }
+    .folders .item {
+      display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px;
+      border-radius: 8px; color: #334155;
+    }
+    .folders .item em { margin-left: auto; color: #98a2b3; font-style: normal; font-size: 12px; }
+    .folders .item.on { background: #fff; color: var(--navy); font-weight: 700; box-shadow: inset 3px 0 0 var(--navy); }
+    .folders .item.child { padding-left: 26px; }
+    .folders hr { border: 0; border-top: 1px solid var(--line); margin: 10px 8px; }
+
+    .stage { flex: 1; min-width: 0; padding: 22px 24px 28px; }
+    .stage-head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 14px; }
+    .stage-head h1 { margin: 0; font-size: 22px; letter-spacing: -0.03em; }
+    .stage-head p { margin: 4px 0 0; color: var(--muted); }
+    .seg { display: inline-flex; padding: 3px; border-radius: 10px; background: #e7edf5; }
+    .seg span { padding: 4px 12px; border-radius: 8px; color: #5c6b82; }
+    .seg .on { background: #fff; color: var(--navy); font-weight: 700; box-shadow: 0 1px 2px rgb(26 43 82 / 8%); }
+
+    table.list { width: 100%; border-collapse: separate; border-spacing: 0; background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+    table.list th { text-align: left; font-size: 12px; font-weight: 600; color: #8b97a8; padding: 10px 16px; background: #fbfcfe; }
+    table.list td { padding: 12px 16px; border-top: 1px solid #eef2f6; vertical-align: middle; }
+    table.list tr:hover td { background: #f8fafc; }
+    .name { font-weight: 700; font-size: 14px; letter-spacing: -0.01em; }
+    .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; background: #f3f5f9; color: #3d4a5c; font-size: 12px; }
+    .tag.board { background: #e8eef8; color: var(--navy); }
+    .time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .more { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: #66758a; letter-spacing: 1px; }
+    tr:hover .more { background: #eef2f7; }
+
+    .inspector { width: 248px; padding: 14px; background: #fff; border-left: 1px solid var(--line); }
+    .side { width: 268px; padding: 14px; background: #f7f8fb; border-right: 1px solid var(--line); }
+    .tabs { display: flex; gap: 2px; padding: 3px; margin-bottom: 12px; border-radius: 10px; background: #e7edf5; }
+    .tabs span { flex: 1; text-align: center; padding: 6px 0; border-radius: 8px; color: #5c6b82; font-size: 12px; }
+    .tabs .on { background: #fff; color: var(--navy); font-weight: 700; }
+    .card {
+      padding: 10px 12px; margin-bottom: 8px; background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    }
+    .card.on { border-color: transparent; box-shadow: inset 3px 0 0 var(--navy); }
+    .card b { display: block; }
+    .card small { color: var(--muted); }
+    .sql {
+      margin-top: 8px; padding: 10px; border-radius: 8px; background: #fff; border: 1px solid var(--line);
+      color: #344054; font-family: Consolas, monospace; font-size: 12px;
+    }
+    .canvas { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #eef2f6; }
+    .tools {
+      display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px;
+      background: #fff; border-bottom: 1px solid var(--line);
+    }
+    .group { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: #f3f5f9; }
+    .group span { min-width: 28px; height: 26px; display: grid; place-items: center; padding: 0 8px; border-radius: 6px; color: #344054; font-size: 12px; }
+    .group .on { background: #fff; color: var(--navy); font-weight: 700; box-shadow: 0 1px 2px rgb(26 43 82 / 8%); }
+    .formula {
+      display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px;
+      background: #fff; border-bottom: 1px solid var(--line);
+    }
+    .addr {
+      min-width: 48px; height: 26px; display: grid; place-items: center; border-radius: 6px;
+      background: #eef3fb; color: var(--navy); font-size: 12px; font-weight: 700;
+    }
+    .fx { color: var(--navy-2); font-family: Georgia, serif; font-style: italic; }
+    .fx-val { flex: 1; color: #24324a; }
+    .sheet-pad { padding: 16px; }
+    table.sheet { width: 100%; border-collapse: separate; border-spacing: 0; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 8px 24px rgb(26 43 82 / 6%); font-size: 12px; }
+    table.sheet th, table.sheet td { height: 30px; padding: 0 8px; border: 1px solid #e8edf4; text-align: left; }
+    table.sheet th { background: #f7f9fc; color: #7b8798; font-weight: 600; }
+    table.sheet td.sel { box-shadow: inset 0 0 0 2px var(--navy); }
+    .bind { color: var(--navy); font-family: Consolas, monospace; }
+    .group-title { margin: 14px 0 6px; font-size: 12px; font-weight: 700; color: var(--ink); }
+    .field {
+      height: 32px; display: flex; align-items: center; padding: 0 10px; margin-bottom: 8px;
+      border: 1px solid var(--line); border-radius: 8px; background: #fff; color: #24324a;
+    }
+    .swatches { display: flex; gap: 6px; }
+    .swatch { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); }
+
+    .paper {
+      width: min(880px, calc(100% - 48px));
+      margin: 20px auto 32px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: 0 12px 32px rgb(26 43 82 / 6%);
+      overflow: hidden;
+    }
+    .paper-head {
+      display: flex; align-items: flex-end; gap: 12px; padding: 16px 18px;
+      border-bottom: 1px solid var(--line);
+    }
+    .paper-head label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+    .paper table.sheet { border-radius: 0; box-shadow: none; }
+    .paper table.sheet th:first-child, .paper table.sheet td:first-child { border-left: 0; }
+    .chart-block { padding: 8px 18px 18px; }
+    .chart-block h3 { margin: 10px 0 12px; font-size: 14px; }
+    .bars { height: 160px; display: flex; align-items: flex-end; gap: 28px; padding: 8px 8px 0; }
+    .bars div { flex: 1; background: var(--navy); border-radius: 4px 4px 0 0; position: relative; }
+    .bars div span { position: absolute; bottom: -22px; left: 0; right: 0; text-align: center; color: var(--muted); font-size: 12px; }
+    .bars { margin-bottom: 28px; }
+
+    .mps { padding: 22px 28px 36px; }
+    .kicker { color: var(--muted); font-size: 12px; }
+    .mps h1 { margin: 4px 0 14px; font-size: 26px; letter-spacing: -0.03em; }
+    .mps-tools { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .select {
+      height: 32px; display: flex; align-items: center; padding: 0 12px; border: 1px solid #d5dce6;
+      border-radius: 8px; background: #fff; min-width: 220px;
+    }
+    .underline { display: flex; gap: 4px; border-bottom: 1px solid #dfe4ee; margin-bottom: 16px; }
+    .underline span { padding: 8px 14px; color: #5c6b82; }
+    .underline .on { color: var(--navy); font-weight: 700; box-shadow: inset 0 -2px 0 var(--navy); }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .kpi { padding: 14px 16px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+    .kpi em { display: block; color: var(--muted); font-style: normal; font-size: 12px; }
+    .kpi strong { display: block; margin: 4px 0; font-size: 28px; letter-spacing: -0.04em; }
+    .delta { display: inline-flex; height: 20px; align-items: center; padding: 0 6px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .delta.up { background: var(--alert-bg); color: var(--alert); }
+    .delta.down { background: var(--good-bg); color: var(--good); }
+    .sec { display: flex; align-items: baseline; gap: 10px; margin: 22px 0 10px; }
+    .sec b { color: var(--navy); font-size: 12px; letter-spacing: 0.08em; }
+    .sec h2 { margin: 0; font-size: 16px; }
+    .plot {
+      padding: 16px 18px 20px; background: #fff; border: 1px solid var(--line); border-radius: 12px;
+    }
+    .plot h3 { margin: 0 0 14px; font-size: 13px; color: #344054; font-weight: 600; }
+    .subnav { display: flex; gap: 16px; margin: 14px 0 0; }
+    .subnav span { color: #66758a; padding-bottom: 4px; }
+    .subnav .on { color: var(--navy); font-weight: 700; box-shadow: inset 0 -2px 0 var(--navy); }
+
+    .board {
+      width: min(760px, calc(100% - 48px));
+      margin: 28px auto;
+      padding: 22px 24px 24px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: 0 12px 32px rgb(26 43 82 / 6%);
+    }
+    .board h2 { margin: 0 0 4px; font-size: 18px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin-top: 16px; }
+    .grid2 label, .full { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+    .full { grid-column: 1 / -1; }
+    .grid2 .field, .full .field { margin: 0; }
+    .actions { display: flex; gap: 8px; margin-top: 16px; }
+    .source {
+      display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px;
+      border: 1px solid var(--line); border-radius: 10px;
+    }
+    .source b { display: block; }
+    .source small { color: var(--muted); }
+
+    .notes { width: min(1120px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .note {
+      padding: 16px 18px; background: #fff; border: 1px solid #d7dee8; border-radius: 14px;
+    }
+    .note h3 { margin: 0 0 8px; font-size: 15px; }
+    .note li { margin: 6px 0; }
+  </style>
+</head>
+<body>
+  <nav class="rail">
+    <strong>精修设计稿</strong>
+    <p>同一套海军蓝。控件让位给内容。</p>
+    <button class="on" data-screen="list">报表列表</button>
+    <button data-screen="designer">报表设计</button>
+    <button data-screen="board">看板设置</button>
+    <button data-screen="preview">预览</button>
+    <button data-screen="mps">MPS 分析</button>
+    <button data-screen="notes">取舍</button>
+  </nav>
+  <main>
+    <section class="screen on" id="list">
+      <p class="caption"><b>列表。</b>先告诉人正在看哪一组，再给表。类型贴在名称旁边，时间和操作固定在右侧，行不再被拉散。</p>
+      <div class="frame">
+        <header class="bar">
+          <span class="mark"></span>
+          <span class="brand">报表管理平台</span>
+          <span class="grow"></span>
+          <div class="search">搜索报表或说明</div>
+          <span class="btn primary">新建报表</span>
+        </header>
+        <div class="split">
+          <aside class="folders">
+            <div class="label">文件夹</div>
+            <div class="item on">全部报表<em>13</em></div>
+            <div class="item">主计划报表<em>3</em></div>
+            <div class="item">加工计划<em>3</em></div>
+            <div class="item">物料计划<em>2</em></div>
+            <div class="item child">物料计划运营<em>4</em></div>
+            <div class="item">未分类<em>1</em></div>
+            <hr />
+            <div class="item">回收站</div>
+          </aside>
+          <div class="stage">
+            <div class="stage-head">
+              <div>
+                <h1>全部报表</h1>
+                <p>13 张 · 点名称进入设计</p>
+              </div>
+              <div class="seg"><span class="on">全部</span><span>普通报表</span><span>可视化看板</span></div>
+            </div>
+            <table class="list">
+              <thead>
+                <tr><th style="width:36px"></th><th>名称</th><th style="width:88px">类型</th><th style="width:120px">更新</th><th style="width:48px"></th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><input type="checkbox" /></td>
+                  <td><div class="name">销售日报</div><div class="sub">按区域汇总的示例销售明细</div></td>
+                  <td><span class="tag">报表</span></td>
+                  <td class="time">12-16 09:12</td>
+                  <td><span class="more">···</span></td>
+                </tr>
+                <tr>
+                  <td><input type="checkbox" /></td>
+                  <td><div class="name">库存结存</div><div class="sub">仓库结存示例</div></td>
+                  <td><span class="tag">报表</span></td>
+                  <td class="time">12-15 16:40</td>
+                  <td><span class="more">···</span></td>
+                </tr>
+                <tr>
+                  <td><input type="checkbox" checked /></td>
+                  <td><div class="name">MPS 主计划分析</div><div class="sub">波动、均衡与有效性</div></td>
+                  <td><span class="tag board">看板</span></td>
+                  <td class="time">12-16 09:40</td>
+                  <td><span class="more">···</span></td>
+                </tr>
+                <tr>
+                  <td><input type="checkbox" checked /></td>
+                  <td><div class="name">完工率看板</div><div class="sub">加工计划下的示例看板</div></td>
+                  <td><span class="tag board">看板</span></td>
+                  <td class="time">12-07 17:55</td>
+                  <td><span class="more">···</span></td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="sub" style="margin:12px 4px 0">已选 2 张 · 移动 · 删除</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" id="designer">
+      <p class="caption"><b>设计器。</b>名称回到文字，类型收成一枚标签。工具分组，公式栏单独成行。右侧只露出正在用的三组：内容、样式、绑定。</p>
+      <div class="frame">
+        <header class="bar">
+          <span class="crumb">报表</span><span class="sep">/</span>
+          <span class="title-type">销售日报</span>
+          <span class="pill">普通报表</span>
+          <span class="grow"></span>
+          <span class="btn quiet">保存</span>
+          <span class="btn primary">预览</span>
+        </header>
+        <div class="split">
+          <aside class="side">
+            <div class="tabs"><span class="on">数据集</span><span>数据源</span><span>参数</span><span>图表</span></div>
+            <div class="card on"><b>销售明细</b><small>演示库 · SQL</small></div>
+            <div class="card"><b>库存结存</b><small>未挂到本报表</small></div>
+            <div class="sql">SELECT * FROM sales_daily</div>
+          </aside>
+          <section class="canvas">
+            <div class="tools">
+              <div class="group"><span>合并</span><span>拆分</span></div>
+              <div class="group"><span>插入行</span><span>插入列</span><span>删除</span></div>
+              <div class="group"><span class="on">B</span><span>边框</span><span>左</span><span>中</span><span>右</span></div>
+              <span class="grow"></span>
+              <span class="sub">冻结 2 行</span>
+            </div>
+            <div class="formula"><span class="addr">A1</span><span class="fx">fx</span><span class="fx-val">销售日报</span></div>
+            <div class="sheet-pad">
+              <table class="sheet">
+                <thead><tr><th style="width:36px"></th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th></tr></thead>
+                <tbody>
+                  <tr><th>1</th><td class="sel" colspan="5">销售日报</td></tr>
+                  <tr><th>2</th><td>日期</td><td>区域</td><td>产品</td><td>数量</td><td>金额</td></tr>
+                  <tr><th>3</th><td class="bind">#{销售明细.date}</td><td class="bind">#{销售明细.region}</td><td class="bind">#{销售明细.product}</td><td class="bind">#{销售明细.qty}</td><td class="bind">#{销售明细.amount}</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <aside class="inspector">
+            <div class="group-title">内容 · A1</div>
+            <div class="field">销售日报</div>
+            <div class="group-title">样式</div>
+            <div class="group" style="margin-bottom:8px"><span class="on">B</span><span>16</span><span>居中</span></div>
+            <div class="swatches"><span class="swatch" style="background:#111827"></span><span class="swatch" style="background:#fff"></span></div>
+            <div class="group-title">绑定</div>
+            <div class="field">无数据集</div>
+            <div class="field">向下扩展</div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" id="board">
+      <p class="caption"><b>看板设置。</b>没有格子可画时，页面就是一张设置卡片，字段两列对齐，主操作只有「打开看板」。</p>
+      <div class="frame">
+        <header class="bar">
+          <span class="crumb">报表</span><span class="sep">/</span>
+          <span class="title-type">MPS 主计划分析</span>
+          <span class="pill">可视化看板</span>
+          <span class="path">/mps</span>
+          <span class="grow"></span>
+          <span class="btn quiet">保存</span>
+          <span class="btn primary">打开看板</span>
+        </header>
+        <div class="board">
+          <div class="tabs"><span>数据集</span><span class="on">数据源</span></div>
+          <h2>数据源</h2>
+          <p class="sub" style="margin:0">连接信息保存在这张报表下。测试通过后再去数据集里写 SQL。</p>
+          <div class="grid2">
+            <label>名称<div class="field">演示库</div></label>
+            <label>用户名<div class="field">root</div></label>
+            <label class="full">JDBC 地址<div class="field">jdbc:mysql://127.0.0.1:3306/jimureport</div></label>
+            <label>密码<div class="field">••••••••</div></label>
+            <label>驱动<div class="field">com.mysql.cj.jdbc.Driver</div></label>
+          </div>
+          <div class="actions">
+            <span class="btn primary">保存</span>
+            <span class="btn">测试连接</span>
+            <span class="btn">表清单</span>
+          </div>
+          <div class="source">
+            <div style="flex:1"><b>演示库</b><small>root · 已连接</small></div>
+            <span class="btn">测试</span>
+            <span class="btn">删除</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" id="preview">
+      <p class="caption"><b>预览。</b>筛选、表格、图表是同一张纸，不再各做一张卡片。纸面居中，宽度跟阅读宽度走，不铺满灰底。</p>
+      <div class="frame">
+        <header class="bar">
+          <span class="crumb">设计</span><span class="sep">/</span>
+          <span class="title-type">销售日报</span>
+          <span class="grow"></span>
+          <span class="btn quiet">打印</span>
+          <span class="btn quiet">导出 PDF</span>
+          <span class="btn primary">导出 Excel</span>
+        </header>
+        <div class="paper">
+          <div class="paper-head">
+            <label>月份<div class="field" style="width:160px;margin:0">2026-12</div></label>
+            <span class="btn primary">查询</span>
+          </div>
+          <table class="sheet">
+            <thead><tr><th>日期</th><th>区域</th><th>产品</th><th>数量</th><th>金额</th><th>达成率</th></tr></thead>
+            <tbody>
+              <tr><td colspan="6" style="text-align:center;font-weight:700">销售日报</td></tr>
+              <tr><td>2026-12-01</td><td>华东</td><td>手持终端 A1</td><td>120</td><td>86,000</td><td>92%</td></tr>
+              <tr><td>2026-12-03</td><td>华南</td><td>手持终端 A1</td><td>96</td><td>67,200</td><td>88%</td></tr>
+              <tr><td>2026-12-05</td><td>华北</td><td>工业平板 B2</td><td>74</td><td>59,200</td><td>81%</td></tr>
+              <tr><td>2026-12-08</td><td>西南</td><td>工业平板 B2</td><td>51</td><td>40,800</td><td>76%</td></tr>
+            </tbody>
+          </table>
+          <div class="chart-block">
+            <h3>区域金额</h3>
+            <div class="bars">
+              <div style="height:88%"><span>华东</span></div>
+              <div style="height:70%"><span>华南</span></div>
+              <div style="height:58%"><span>华北</span></div>
+              <div style="height:40%"><span>西南</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" id="mps">
+      <p class="caption"><b>MPS。</b>分析结构保留。数字用字号建立层次，涨跌只出现在小胶囊里。小节用编号，不再在标题前再加一条横杠。图题靠左。</p>
+      <div class="frame">
+        <div class="mps">
+          <div class="kicker">报表管理平台</div>
+          <h1>MPS 主计划分析报告</h1>
+          <div class="mps-tools">
+            <div class="seg"><span class="on">CP 整机</span><span>全部料号</span></div>
+            <span class="sub">期次</span>
+            <div class="select">2026-12-07（WK1 12/07）</div>
+            <span class="grow"></span>
+            <span class="btn">刷新数据</span>
+            <span class="btn">上传数据</span>
+          </div>
+          <div class="underline">
+            <span class="on">波动率分析</span><span>均衡性分析</span><span>多期趋势</span><span>主计划调整比例</span><span>计划有效性</span>
+          </div>
+          <div class="kpis">
+            <div class="kpi"><em>加权波动率</em><strong>18.6%</strong><span class="delta up">+1.4pt</span></div>
+            <div class="kpi"><em>3周需求量</em><strong>186万</strong><span class="sub">有需求物料</span></div>
+            <div class="kpi"><em>高波动物料</em><strong>86</strong><span class="delta down">-6</span></div>
+            <div class="kpi"><em>整体影响</em><strong>3.8pt</strong><span class="sub">对计划偏差贡献</span></div>
+          </div>
+          <div class="subnav">
+            <span class="on">波动率分布</span><span>各产品线</span><span>高波动 TOP5</span><span>波动明细</span>
+          </div>
+          <div class="sec"><b>01</b><h2>波动率分布</h2></div>
+          <div class="plot">
+            <h3>波动率区间分布 · 858 条有需求物料</h3>
+            <div class="bars">
+              <div style="height:92%"><span>&lt;10%</span></div>
+              <div style="height:74%"><span>10–20</span></div>
+              <div style="height:58%"><span>20–30</span></div>
+              <div style="height:42%"><span>30–40</span></div>
+              <div style="height:28%"><span>40–50</span></div>
+              <div style="height:16%"><span>≥90%</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" id="notes">
+      <p class="caption"><b>这版取舍。</b>精致来自减少同时出现的样式，不是再加一层装饰。</p>
+      <div class="notes">
+        <article class="note">
+          <h3>现在还不够的地方</h3>
+          <ul>
+            <li>列表没有当前文件夹的标题，名称和更新时间被列宽拉开。</li>
+            <li>设计器顶栏的名称、类型、地址仍是三个表单框，工具和属性混在一起。</li>
+            <li>预览里筛选条、表格、图表是三块分开的表面。</li>
+            <li>MPS 小节标题前的短杠和「一、」重复，图题没有靠左，涨跌色铺在整张卡片上。</li>
+          </ul>
+        </article>
+        <article class="note">
+          <h3>稿里定下来的规则</h3>
+          <ul>
+            <li>海军蓝只给品牌、选中、主按钮和绑定文本。涨跌用小胶囊。</li>
+            <li>顶栏 56px，控件 32px，卡片圆角 12 到 14。阴影只给纸面和浮层。</li>
+            <li>一个视图只有一个主按钮。次操作是白底或无边框。</li>
+            <li>列表、设计、预览、看板设置、MPS 五屏用同一套字号和间距。</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+  </main>
+  <script>
+    const buttons = document.querySelectorAll('nav.rail button')
+    buttons.forEach((button) => {
+      button.addEventListener('click', () => {
+        buttons.forEach((item) => item.classList.remove('on'))
+        button.classList.add('on')
+        document.querySelectorAll('.screen').forEach((screen) => {
+          screen.classList.toggle('on', screen.id === button.dataset.screen)
+        })
+      })
+    })
+  </script>
+</body>
+</html>

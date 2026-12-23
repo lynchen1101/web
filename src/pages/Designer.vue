@@ -1,17 +1,23 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { NDropdown } from 'naive-ui'
 import { useRoute, useRouter } from 'vue-router'
+import ColumnCanvas from '../components/ColumnCanvas.vue'
 import GridView from '../components/GridView.vue'
 import { api } from '../api'
+import { boardHref } from '../reportKind'
 import type { Dataset, Datasource, QueryResult } from '../types'
 import {
   cellKey,
+  colName,
   clearContent,
+  displayText,
   deleteCols,
   deleteRows,
   insertCol,
   insertRow,
   mergeSelection,
+  normalizeLayout,
   normalizeRange,
   normalizeTemplate,
   patchStyle,
@@ -37,6 +43,10 @@ import {
 const route = useRoute()
 const router = useRouter()
 const id = computed(() => Number(route.params.id))
+const lockedBoard = ref<string | null>(null)
+const isBoardMode = ref(false)
+const reportKind = ref<'sheet' | 'board'>('sheet')
+const entryPath = ref('')
 const name = ref('')
 const description = ref('')
 const template = ref<Template | null>(null)
@@ -45,9 +55,13 @@ const datasets = ref<Dataset[]>([])
 const columns = ref<Record<string, string[]>>({})
 const trial = ref<QueryResult | null>(null)
 const tab = ref<'source' | 'dataset' | 'param' | 'chart'>('dataset')
+const propTab = ref<'content' | 'look' | 'data'>('content')
 const error = ref('')
 const notice = ref('')
 const anchor = ref({ r: 0, c: 0 })
+const focusBand = ref<'column' | 'title' | 'cell'>('column')
+const pageBlock = ref<'table' | 'chart' | 'filter'>('table')
+const blockOver = ref<'table' | 'chart' | 'filter' | null>(null)
 const selection = ref<Range>({ r1: 0, c1: 0, r2: 0, c2: 0 })
 const editing = ref<{ r: number; c: number; text: string } | null>(null)
 const sourceForm = ref({ id: 0, name: '', jdbcUrl: '', username: 'root', password: '', driverClass: 'com.mysql.cj.jdbc.Driver' })
@@ -65,12 +79,130 @@ const pivotForm = ref<ReportPivot>({ dataset: '', rowField: '', colField: '', va
 const pivotChild = ref({ row: '', col: '' })
 const linkForm = ref<ReportLink>({ masterDataset: '', masterField: '', detailDataset: '', detailField: '' })
 
+function cellMeaningful(cell?: Cell) {
+  return !!cell && (!!cell.binding || !!(cell.text || '').trim() || (!!cell.kind && cell.kind !== 'text'))
+}
+
+const bands = computed(() => {
+  const current = template.value
+  if (!current) return null
+  let detail = -1
+  for (let r = 0; r < current.rowCount && detail < 0; r++) {
+    for (let c = 0; c < current.colCount; c++) {
+      if (current.cells[cellKey(r, c)]?.binding) {
+        detail = r
+        break
+      }
+    }
+  }
+  if (detail < 0) detail = Math.min(2, current.rowCount - 1)
+  const header = detail > 0 ? detail - 1 : 0
+  const title = header > 0 ? 0 : -1
+  const keep = new Set([header, detail])
+  if (title >= 0) keep.add(title)
+  let simple = true
+  for (const [key, cell] of Object.entries(current.cells)) {
+    if (!keep.has(Number(key.split(',')[0])) && cellMeaningful(cell)) simple = false
+  }
+  return { title, header, detail, simple }
+})
+
+const columnCanvas = computed(() => !!bands.value?.simple)
+
+function dataPos() {
+  const band = bands.value
+  if (columnCanvas.value && band && focusBand.value === 'column') return { r: band.detail, c: anchor.value.c }
+  return { r: anchor.value.r, c: anchor.value.c }
+}
+
+function headerPos() {
+  const band = bands.value
+  if (columnCanvas.value && band && focusBand.value === 'column') return { r: band.header, c: anchor.value.c }
+  return { r: anchor.value.r, c: anchor.value.c }
+}
+
 const focusCell = computed(() => template.value?.cells[cellKey(anchor.value.r, anchor.value.c)])
-const activeDataset = computed(() => datasets.value.find((item) => item.name === focusCell.value?.binding?.dataset))
+const nameCell = computed(() => template.value?.cells[cellKey(headerPos().r, headerPos().c)])
+const valueCell = computed(() => template.value?.cells[cellKey(dataPos().r, dataPos().c)])
+const canvasLabel = computed(() => {
+  if (columnCanvas.value && focusBand.value === 'title') return '标题'
+  if (columnCanvas.value && focusBand.value === 'column') return nameCell.value?.text?.trim() || `列 ${anchor.value.c + 1}`
+  return `${colName(anchor.value.c)}${anchor.value.r + 1}`
+})
+const inspectorCaption = computed(() => {
+  if (columnCanvas.value && focusBand.value === 'title') return '标题'
+  if (columnCanvas.value && focusBand.value === 'column') return `列 ${canvasLabel.value}`
+  return `单元格 ${canvasLabel.value}`
+})
+const textLabel = computed(() => {
+  if (columnCanvas.value && focusBand.value === 'title') return '标题'
+  if (columnCanvas.value && focusBand.value === 'column') return '列名'
+  return '文本'
+})
+const activeDataset = computed(() => datasets.value.find((item) => item.name === valueCell.value?.binding?.dataset))
 const fieldOptions = computed(() => {
-  const datasetName = focusCell.value?.binding?.dataset || datasetForm.value.name
+  const datasetName = valueCell.value?.binding?.dataset || datasetForm.value.name
   return columns.value[datasetName] ?? []
 })
+
+function selectColumn(column: number) {
+  const band = bands.value
+  if (!template.value || !band) return
+  pageBlock.value = 'table'
+  const c = Math.max(0, Math.min(column, template.value.colCount - 1))
+  focusBand.value = 'column'
+  anchor.value = { r: band.header, c }
+  selection.value = { r1: band.header, c1: c, r2: band.header, c2: c }
+}
+
+function selectTitle() {
+  const band = bands.value
+  if (!template.value || !band || band.title < 0) return
+  pageBlock.value = 'table'
+  focusBand.value = 'title'
+  anchor.value = { r: band.title, c: 0 }
+  const merge = template.value.merges.find((item) => item.r === band.title && item.c === 0)
+  selection.value = merge
+    ? { r1: merge.r, c1: merge.c, r2: merge.r + merge.rowSpan - 1, c2: merge.c + merge.colSpan - 1 }
+    : { r1: band.title, c1: 0, r2: band.title, c2: 0 }
+}
+
+function addColumn() {
+  if (!template.value) return
+  const before = template.value.colCount
+  const titleRow = bands.value?.title ?? -1
+  changeTemplate((current) => {
+    const next = insertCol(current, current.colCount)
+    if (titleRow < 0) return next
+    return {
+      ...next,
+      merges: next.merges.map((merge) => (
+        merge.r === titleRow && merge.c === 0 && merge.colSpan === before
+          ? { ...merge, colSpan: before + 1 }
+          : merge
+      )),
+    }
+  })
+  selectColumn(before)
+}
+
+function removeColumn() {
+  if (!template.value || focusBand.value !== 'column' || template.value.colCount <= 1) return
+  const column = anchor.value.c
+  changeTemplate((current) => deleteCols(current, column, column))
+  selectColumn(Math.min(column, (template.value?.colCount ?? 1) - 1))
+}
+
+function dropOnColumn(payload: { column: number; dataset: string; field: string }) {
+  const band = bands.value
+  if (!template.value || !band) return
+  template.value = setBinding(template.value, band.detail, payload.column, {
+    dataset: payload.dataset,
+    field: payload.field,
+    expand: 'down',
+  })
+  selectColumn(payload.column)
+}
 
 function showError(err: unknown, fallback: string) {
   error.value = err instanceof Error ? err.message : fallback
@@ -100,6 +232,8 @@ function clampSelection() {
 
 function selectStart(payload: { r: number; c: number; shift: boolean; merge: Merge | null }) {
   commitEdit()
+  pageBlock.value = 'table'
+  focusBand.value = 'cell'
   if (payload.shift) {
     selection.value = normalizeRange({ r1: anchor.value.r, c1: anchor.value.c, r2: payload.r, c2: payload.c })
     return
@@ -148,31 +282,67 @@ function stylePatch(patch: Partial<CellStyle>) {
 }
 
 function toggleBold() {
-  const cell = focusCell.value
-  stylePatch({ bold: !cell?.style?.bold })
+  stylePatch({ bold: !nameCell.value?.style?.bold })
 }
 
 function toggleBorder() {
-  const cell = focusCell.value
-  stylePatch({ border: !cell?.style?.border })
+  stylePatch({ border: !nameCell.value?.style?.border })
 }
 
 function updateFocusText(text: string) {
-  changeTemplate((current) => setText(current, anchor.value.r, anchor.value.c, text))
+  const pos = headerPos()
+  changeTemplate((current) => setText(current, pos.r, pos.c, text))
+}
+
+const formulaText = computed(() => {
+  if (columnCanvas.value && focusBand.value === 'title') return nameCell.value?.text ?? ''
+  if (columnCanvas.value && focusBand.value === 'column') return displayText(valueCell.value)
+  return displayText(focusCell.value)
+})
+
+function commitFormula(text: string) {
+  const matched = text.trim().match(/^#\{([^.{}]+)\.([^{}]+)\}$/)
+  if (matched) {
+    const pos = dataPos()
+    changeTemplate((current) => setBinding(current, pos.r, pos.c, {
+      dataset: matched[1],
+      field: matched[2],
+      expand: valueCell.value?.binding?.expand ?? 'down',
+    }))
+    return
+  }
+  updateFocusText(text)
+}
+
+function insertRowAt(key: string) {
+  changeTemplate((current) => insertRow(current, key === 'above' ? selection.value.r1 : selection.value.r2 + 1))
+  clampSelection()
+}
+
+function insertColAt(key: string) {
+  changeTemplate((current) => insertCol(current, key === 'left' ? selection.value.c1 : selection.value.c2 + 1))
+  clampSelection()
+}
+
+function deleteSelection(key: string) {
+  if (key === 'row') changeTemplate((current) => deleteRows(current, selection.value.r1, selection.value.r2))
+  else changeTemplate((current) => deleteCols(current, selection.value.c1, selection.value.c2))
+  clampSelection()
 }
 
 function updateBinding(patch: Partial<Binding>) {
-  const current = focusCell.value?.binding
+  const pos = dataPos()
+  const current = valueCell.value?.binding
   const binding: Binding = {
     dataset: patch.dataset ?? current?.dataset ?? '',
     field: patch.field ?? current?.field ?? '',
     expand: patch.expand ?? current?.expand ?? 'down',
   }
   if (!binding.dataset || !binding.field) {
-    changeTemplate((template) => setBinding(template, anchor.value.r, anchor.value.c, binding.dataset || binding.field ? binding : null))
+    changeTemplate((template) => setBinding(template, pos.r, pos.c, binding.dataset || binding.field ? binding : null))
     return
   }
-  changeTemplate((template) => setBinding(template, anchor.value.r, anchor.value.c, binding))
+  changeTemplate((template) => setBinding(template, pos.r, pos.c, binding))
 }
 
 async function save() {
@@ -187,16 +357,20 @@ async function save() {
     showError(new Error('报表名称不能超过 128 个字符'), '请填写报表名称')
     return
   }
+  if (reportKind.value === 'board' && entryPath.value.trim() && !entryPath.value.trim().startsWith('/')) {
+    showError(new Error('看板地址需要以 / 开头'), '看板地址不合法')
+    return
+  }
   error.value = ''
   try {
     const saved = await api.updateReport(id.value, {
       name: reportName,
       description: description.value,
       template: template.value,
+      kind: reportKind.value,
+      entryPath: reportKind.value === 'board' ? entryPath.value.trim() || null : null,
     })
-    name.value = saved.name
-    description.value = saved.description ?? ''
-    template.value = normalizeTemplate(saved.template)
+    await applyLoaded(saved, false)
     notice.value = '已保存'
     if (route.query.new) await router.replace({ path: route.path, query: {} })
   } catch (err) {
@@ -206,7 +380,59 @@ async function save() {
 
 async function preview() {
   await save()
-  if (!error.value) await router.push(`/preview/${id.value}`)
+  if (!error.value && !isBoardMode.value) await router.push(`/preview/${id.value}`)
+}
+
+async function savePresentation() {
+  const reportName = name.value.trim()
+  if (!reportName) {
+    showError(new Error('请填写报表名称'), '请填写报表名称')
+    return
+  }
+  if (reportKind.value === 'board' && entryPath.value.trim() && !entryPath.value.trim().startsWith('/')) {
+    showError(new Error('看板地址需要以 / 开头'), '看板地址不合法')
+    return
+  }
+  error.value = ''
+  try {
+    const saved = await api.updateReport(id.value, {
+      name: reportName,
+      description: description.value,
+      kind: reportKind.value,
+      entryPath: reportKind.value === 'board' ? entryPath.value.trim() || null : null,
+    })
+    await applyLoaded(saved, false)
+    notice.value = '已保存'
+  } catch (err) {
+    showError(err, '保存失败')
+  }
+}
+
+async function applyLoaded(report: Awaited<ReturnType<typeof api.getReport>>, fresh: boolean) {
+  name.value = fresh && route.query.new === '1' ? '' : report.name
+  description.value = report.description ?? ''
+  reportKind.value = report.kind === 'board' ? 'board' : 'sheet'
+  entryPath.value = report.entryPath ?? ''
+  if (reportKind.value === 'board') {
+    isBoardMode.value = true
+    lockedBoard.value = boardHref(report)
+    template.value = null
+    tab.value = 'dataset'
+    await loadCatalog()
+    showCurrentReport()
+    return
+  }
+  isBoardMode.value = false
+  lockedBoard.value = null
+  template.value = normalizeTemplate(report.template)
+  if (bands.value?.simple) selectColumn(0)
+  if (template.value.pivot) {
+    pivotForm.value = { ...template.value.pivot }
+    pivotChild.value = {
+      row: template.value.pivot.rowFields?.[1] || '',
+      col: template.value.pivot.colFields?.[1] || '',
+    }
+  }
 }
 
 async function loadCatalog() {
@@ -424,7 +650,7 @@ function saveParam() {
       return
     }
     params.push(next)
-    resetParam()
+    editingParam.value = name
     notice.value = '参数已加入模板，记得保存报表'
   }
   template.value = { ...template.value, params }
@@ -486,7 +712,8 @@ function saveChart() {
       return
     }
     charts.push(chart)
-    resetChart()
+    editingChart.value = charts.length - 1
+    chartForm.value = { ...chart }
     notice.value = '图表已加入模板，记得保存报表'
   }
   template.value = { ...template.value, charts }
@@ -498,6 +725,128 @@ function removeChart(index: number) {
   template.value = { ...template.value, charts: (template.value.charts || []).filter((_, item) => item !== index) }
   if (editingChart.value === index) resetChart()
   else if (editingChart.value != null && editingChart.value > index) editingChart.value -= 1
+}
+
+type PageKind = 'filter' | 'table' | 'chart'
+
+function layoutOf(): PageKind[] {
+  return normalizeLayout(template.value?.layout) as PageKind[]
+}
+
+function showBlock(kind: PageKind) {
+  const list = layoutOf()
+  if (!list.includes(kind) && template.value) template.value = { ...template.value, layout: [...list, kind] }
+  if (kind === 'filter') focusFilter()
+  else if (kind === 'chart') focusChart()
+  else focusTable()
+}
+
+function removeBlock(kind: PageKind) {
+  if (!template.value) return
+  if (kind === 'table' && !window.confirm('从页面拿掉表格？列配置会保留，可以再加回来。')) return
+  const layout = layoutOf().filter((item) => item !== kind)
+  if (kind === 'filter') template.value = { ...template.value, layout, params: [] }
+  else if (kind === 'chart') template.value = { ...template.value, layout, charts: [] }
+  else template.value = { ...template.value, layout }
+  if (pageBlock.value === kind) pageBlock.value = layout[0] || 'table'
+}
+
+function moveBlock(target: PageKind, event: DragEvent) {
+  const kind = event.dataTransfer?.getData('application/x-report-block') as PageKind
+  if (!kind || kind === target || !template.value) return
+  const list = layoutOf()
+  const from = list.indexOf(kind)
+  const to = list.indexOf(target)
+  if (from < 0 || to < 0) return
+  list.splice(from, 1)
+  list.splice(to, 0, kind)
+  template.value = { ...template.value, layout: list }
+  blockOver.value = null
+}
+
+function startBlockDrag(kind: PageKind, event: DragEvent) {
+  event.dataTransfer?.setData('application/x-report-block', kind)
+  event.dataTransfer?.setData('text/plain', kind)
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+}
+
+function startChartDrag(index: number, event: DragEvent) {
+  event.dataTransfer?.setData('application/x-chart-index', String(index))
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+}
+
+function dropChartCard(target: number, event: DragEvent) {
+  if (!template.value) return
+  const raw = event.dataTransfer?.getData('application/x-chart-index')
+  if (raw == null || raw === '') return
+  const from = Number(raw)
+  const charts = [...(template.value.charts || [])]
+  if (!charts[from] || from === target) return
+  const [chart] = charts.splice(from, 1)
+  charts.splice(target, 0, chart)
+  template.value = { ...template.value, charts }
+  editingChart.value = target
+  blockOver.value = null
+}
+
+function focusTable() {
+  pageBlock.value = 'table'
+  if (bands.value?.simple && focusBand.value === 'cell') selectColumn(anchor.value.c)
+}
+
+function focusFilter(name?: string) {
+  pageBlock.value = 'filter'
+  const params = template.value?.params || []
+  if (name) {
+    const current = params.find((item) => item.name === name)
+    if (current) chooseParam(current)
+    else resetParam()
+    return
+  }
+  if (editingParam.value && params.some((item) => item.name === editingParam.value)) return
+  if (params[0]) chooseParam(params[0])
+  else resetParam()
+}
+
+function startFilter() {
+  pageBlock.value = 'filter'
+  resetParam()
+}
+
+function focusChart(index?: number) {
+  pageBlock.value = 'chart'
+  const charts = template.value?.charts || []
+  const current = index ?? editingChart.value
+  if (current != null && charts[current]) {
+    void chooseChart(charts[current], current)
+    return
+  }
+  if (index == null && charts[0]) {
+    void chooseChart(charts[0], 0)
+    return
+  }
+  resetChart()
+  if (datasets.value[0]) chartForm.value.dataset = datasets.value[0].name
+}
+
+function dropOnChart(index: number, slot: 'category' | 'value', event: DragEvent) {
+  if (!template.value) return
+  const raw = event.dataTransfer?.getData('application/json')
+  if (!raw) return
+  const payload = JSON.parse(raw) as { dataset: string; field: string }
+  if (!payload.field) return
+  const charts = [...(template.value.charts || [])]
+  const chart = charts[index]
+  if (!chart) return
+  charts[index] = {
+    ...chart,
+    dataset: payload.dataset || chart.dataset,
+    categoryField: slot === 'category' ? payload.field : chart.categoryField,
+    valueField: slot === 'value' ? payload.field : chart.valueField,
+  }
+  template.value = { ...template.value, charts }
+  void chooseChart(charts[index], index)
+  pageBlock.value = 'chart'
 }
 
 function setGroupField(field: string) {
@@ -586,19 +935,34 @@ function setFreeze(kind: 'freezeRows' | 'freezeCols', value: number) {
 
 function setKind(kind: Cell['kind']) {
   if (!template.value) return
-  template.value = setCellFields(template.value, anchor.value.r, anchor.value.c, { kind: !kind || kind === 'text' ? undefined : kind })
+  const pos = dataPos()
+  template.value = setCellFields(template.value, pos.r, pos.c, { kind: !kind || kind === 'text' ? undefined : kind })
 }
 
 function setDict(name: string) {
   if (!template.value) return
-  template.value = setCellFields(template.value, anchor.value.r, anchor.value.c, { dict: name || undefined })
+  const pos = dataPos()
+  template.value = setCellFields(template.value, pos.r, pos.c, { dict: name || undefined })
+}
+
+function setDecimals(raw: string) {
+  const pos = dataPos()
+  changeTemplate((current) => patchStyle(current, { r1: pos.r, c1: pos.c, r2: pos.r, c2: pos.c }, {
+    decimals: raw === '' ? undefined : Number(raw),
+  }))
+}
+
+function setImage(image: string) {
+  const pos = dataPos()
+  changeTemplate((current) => patchStyle(current, { r1: pos.r, c1: pos.c, r2: pos.r, c2: pos.c }, { image }))
 }
 
 function addRule() {
   if (!template.value || !ruleForm.value.value.trim()) return
-  const current = template.value.cells[cellKey(anchor.value.r, anchor.value.c)]
+  const pos = dataPos()
+  const current = template.value.cells[cellKey(pos.r, pos.c)]
   const rules = [...(current?.rules || []), { ...ruleForm.value, value: ruleForm.value.value.trim() }].slice(0, 4)
-  template.value = setCellFields(template.value, anchor.value.r, anchor.value.c, { rules })
+  template.value = setCellFields(template.value, pos.r, pos.c, { rules })
 }
 
 function addDict() {
@@ -625,7 +989,8 @@ function addDict() {
 
 function applyPivot() {
   if (!template.value) return
-  const pivot = { ...pivotForm.value, row: anchor.value.r, col: anchor.value.c }
+  const pos = dataPos()
+  const pivot = { ...pivotForm.value, row: pos.r, col: pos.c }
   if (!pivot.dataset || !pivot.rowField || !pivot.colField || !pivot.valueField) {
     showError(new Error('交叉表需要数据集和三个字段'), '交叉表无效')
     return
@@ -692,6 +1057,10 @@ async function showTableColumns(table: string) {
   }
 }
 
+function openBoard() {
+  if (lockedBoard.value) window.location.href = lockedBoard.value
+}
+
 function paramTypeLabel(type: string) {
   if (type === 'number') return '数字'
   if (type === 'date') return '日期'
@@ -704,18 +1073,11 @@ onMounted(async () => {
   window.addEventListener('keydown', onKey)
   try {
     const report = await api.getReport(id.value)
-    name.value = route.query.new === '1' ? '' : report.name
-    description.value = report.description ?? ''
-    template.value = normalizeTemplate(report.template)
-    if (template.value.pivot) {
-      pivotForm.value = { ...template.value.pivot }
-      pivotChild.value = {
-        row: template.value.pivot.rowFields?.[1] || '',
-        col: template.value.pivot.colFields?.[1] || '',
-      }
+    await applyLoaded(report, true)
+    if (!isBoardMode.value) {
+      await loadCatalog()
+      showCurrentReport()
     }
-    await loadCatalog()
-    showCurrentReport()
   } catch (err) {
     showError(err, '加载报表失败')
   }
@@ -726,34 +1088,48 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 <template>
   <div class="page">
-    <header class="topbar">
-      <a href="#" @click.prevent="router.push('/reports')">报表设计</a>
-      <input v-model="name" placeholder="报表名称" aria-label="报表名称" />
+    <Teleport defer to="#workspace-actions">
+      <input class="title-input" v-model="name" placeholder="报表名称" aria-label="报表名称" />
+      <select class="kind-select" v-model="reportKind" aria-label="类型">
+        <option value="sheet">普通报表</option>
+        <option value="board">可视化看板</option>
+      </select>
+      <input v-if="reportKind === 'board'" class="path-input" v-model="entryPath" placeholder="看板地址，例如 /mps" aria-label="看板地址" />
       <span class="spacer"></span>
-      <button @click="save">保存</button>
-      <button class="primary" @click="preview">预览</button>
-    </header>
+      <div class="bar-actions">
+        <template v-if="isBoardMode">
+          <button type="button" class="quiet" @click="savePresentation">保存</button>
+          <button class="primary" type="button" :disabled="!lockedBoard" @click="openBoard">打开看板</button>
+        </template>
+        <template v-else>
+          <button type="button" class="quiet" @click="save">保存</button>
+          <button class="primary" type="button" @click="preview">预览</button>
+        </template>
+      </div>
+    </Teleport>
     <p v-if="error" class="banner">{{ error }}</p>
     <p v-else-if="notice" class="banner ok">{{ notice }}</p>
-    <div v-if="template" class="designer-body">
+    <div v-if="isBoardMode || template" class="designer-body" :class="{ 'catalog-only': isBoardMode }">
       <aside class="side">
-        <div class="tabs">
+        <div v-if="isBoardMode" class="tabs">
           <button :class="{ active: tab === 'dataset' }" @click="tab = 'dataset'">数据集</button>
           <button :class="{ active: tab === 'source' }" @click="tab = 'source'">数据源</button>
-          <button :class="{ active: tab === 'param' }" @click="tab = 'param'">参数</button>
-          <button :class="{ active: tab === 'chart' }" @click="tab = 'chart'">图表</button>
+          <button v-if="!isBoardMode" :class="{ active: tab === 'param' }" @click="tab = 'param'">参数</button>
+          <button v-if="!isBoardMode" :class="{ active: tab === 'chart' }" @click="tab = 'chart'">图表</button>
         </div>
-        <form v-if="tab === 'source'" class="form" @submit.prevent="saveSource">
-          <label>名称<input v-model="sourceForm.name" /></label>
-          <label>JDBC 地址<input v-model="sourceForm.jdbcUrl" placeholder="jdbc:mysql://127.0.0.1:3306/jimureport?useSSL=false&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai" /></label>
-          <label>用户名<input v-model="sourceForm.username" /></label>
-          <label>密码<input v-model="sourceForm.password" type="password" placeholder="留空则保持原密码" /></label>
-          <label>驱动<input v-model="sourceForm.driverClass" /></label>
-          <div class="inline">
-            <button class="primary">保存</button>
-            <button type="button" @click="testSource(sourceForm.id || undefined)">测试连接</button>
-            <button type="button" @click="showTables">表清单</button>
-            <button type="button" @click="resetSource">新建</button>
+        <form v-if="isBoardMode && tab === 'source'" class="form" @submit.prevent="saveSource">
+          <div class="field-grid">
+            <label>名称<input v-model="sourceForm.name" /></label>
+            <label>用户名<input v-model="sourceForm.username" /></label>
+            <label class="span-2">JDBC 地址<input v-model="sourceForm.jdbcUrl" placeholder="jdbc:mysql://127.0.0.1:3306/jimureport?useSSL=false&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai" /></label>
+            <label>密码<input v-model="sourceForm.password" type="password" placeholder="留空则保持原密码" /></label>
+            <label>驱动<input v-model="sourceForm.driverClass" /></label>
+            <div class="inline form-actions span-2">
+              <button class="primary">保存</button>
+              <button type="button" @click="testSource(sourceForm.id || undefined)">测试连接</button>
+              <button type="button" @click="showTables">表清单</button>
+              <button type="button" @click="resetSource">新建</button>
+            </div>
           </div>
           <div v-if="tables.length" class="chips">
             <button v-for="table in tables" :key="table" type="button" class="chip" @click="showTableColumns(table)">{{ table }}</button>
@@ -770,8 +1146,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             </div>
           </div>
         </form>
-        <form v-else-if="tab === 'dataset'" class="form" @submit.prevent="saveDataset">
-          <p class="help">打开报表时会带出这张报表的数据集、参数和图表。新建的数据集保存在当前报表下。SQL 用 :参数名。读取字段会先保存当前语句。</p>
+        <form v-else-if="!isBoardMode || tab === 'dataset'" class="form" @submit.prevent="saveDataset">
+          <div v-if="!isBoardMode" class="block-nav">
+            <button type="button" :class="{ active: pageBlock === 'filter' }" @click="showBlock('filter')">筛选</button>
+            <button type="button" :class="{ active: pageBlock === 'table' }" @click="showBlock('table')">表格</button>
+            <button type="button" :class="{ active: pageBlock === 'chart' }" @click="showBlock('chart')">图表</button>
+          </div>
+          <div class="palette">
+            <p class="palette-hint">{{ isBoardMode ? '把字段拖进中间的画布' : '把字段拖到表格列上，或拖到图表的分类和数值上' }}</p>
+            <div v-for="dataset in datasets" :key="dataset.id" class="palette-group">
+              <button type="button" class="palette-title" :class="{ on: dataset.id === datasetForm.id }" @click="chooseDataset(dataset)">{{ dataset.name }}</button>
+              <div class="palette-grid">
+                <span v-for="field in columns[dataset.name] || []" :key="field" class="palette-item" draggable="true" @dragstart.stop="onDragStart(dataset.name, field, $event)">{{ field }}</span>
+              </div>
+              <button v-if="!(columns[dataset.name] || []).length" type="button" @click="runDataset(dataset)">读取字段</button>
+            </div>
+          </div>
+          <details class="editor-fold">
+            <summary>编辑数据集</summary>
+          <p class="help">新建的数据集保存在当前报表下。SQL 用 :参数名。读取字段会先保存当前语句。</p>
           <label>名称<input v-model="datasetForm.name" placeholder="staff" /></label>
           <label>类型
             <select v-model="datasetForm.kind">
@@ -814,14 +1207,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <div v-for="dataset in datasets" :key="dataset.id" class="card" :class="{ selected: dataset.id === datasetForm.id }" @click="chooseDataset(dataset)">
               <b>{{ dataset.name }}</b>
               <span class="muted">{{ dataset.kind && dataset.kind !== 'sql' ? dataset.kind : dataset.datasourceName }}</span>
-              <div class="chips">
-                <span v-for="field in columns[dataset.name] || []" :key="field" class="chip" draggable="true" @dragstart.stop="onDragStart(dataset.name, field, $event)">{{ field }}</span>
-              </div>
               <button type="button" class="danger" @click.stop="removeDataset(dataset.id)">移出</button>
             </div>
           </div>
+          </details>
         </form>
-        <form v-else-if="tab === 'param'" class="form" @submit.prevent="saveParam">
+        <form v-else-if="isBoardMode && tab === 'param'" class="form" @submit.prevent="saveParam">
           <p class="help">参数名对应 SQL 里的 :参数名。点下面的卡片可以修改。预览时留空会使用默认值；默认值也留空则按 NULL 查询。改完要点上方的保存。</p>
           <label>参数名<input v-model="paramForm.name" placeholder="minAge" /></label>
           <label>显示名<input v-model="paramForm.label" placeholder="最小年龄" /></label>
@@ -841,14 +1232,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <button type="button" @click="resetParam">新建</button>
           </div>
           <div class="card-list">
-            <div v-for="param in template.params || []" :key="param.name" class="card" :class="{ selected: editingParam === param.name }" @click="chooseParam(param)">
+            <div v-for="param in template?.params || []" :key="param.name" class="card" :class="{ selected: editingParam === param.name }" @click="chooseParam(param)">
               <b>:{{ param.name }}</b>
               <span class="muted">{{ param.label }} · {{ paramTypeLabel(param.type) }}<template v-if="param.defaultValue"> · 默认 {{ param.defaultValue }}</template></span>
               <button type="button" class="danger" @click.stop="removeParam(param.name)">删除</button>
             </div>
           </div>
         </form>
-        <form v-else class="form" @submit.prevent="saveChart">
+        <form v-else-if="isBoardMode && tab === 'chart'" class="form" @submit.prevent="saveChart">
           <p class="help">图表使用数据集的查询结果。点下面的卡片可以修改。分类字段做横轴或扇区，数值字段做高度或占比。柱状图、折线图最多 50 项，饼图最多 30 项。</p>
           <label>标题<input v-model="chartForm.title" placeholder="工资分布" /></label>
           <label>类型
@@ -884,45 +1275,124 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <button type="button" @click="resetChart">新建</button>
           </div>
           <div class="card-list">
-            <div v-for="(chart, index) in template.charts || []" :key="`${chart.title}-${index}`" class="card" :class="{ selected: editingChart === index }" @click="chooseChart(chart, index)">
+            <div v-for="(chart, index) in template?.charts || []" :key="`${chart.title}-${index}`" class="card" :class="{ selected: editingChart === index }" @click="chooseChart(chart, index)">
               <b>{{ chart.title }}</b>
               <span class="muted">{{ chartTypeLabel(chart.type) }} · {{ chart.dataset }}.{{ chart.categoryField }} / {{ chart.valueField }}</span>
               <button type="button" class="danger" @click.stop="removeChart(index)">删除</button>
             </div>
           </div>
         </form>
+        <form v-if="!isBoardMode" class="form" @submit.prevent="saveSource">
+          <details class="editor-fold">
+            <summary>数据源</summary>
+            <label>名称<input v-model="sourceForm.name" /></label>
+            <label>用户名<input v-model="sourceForm.username" /></label>
+            <label>JDBC 地址<input v-model="sourceForm.jdbcUrl" placeholder="jdbc:mysql://127.0.0.1:3306/demo" /></label>
+            <label>密码<input v-model="sourceForm.password" type="password" placeholder="留空则保持原密码" /></label>
+            <label>驱动<input v-model="sourceForm.driverClass" /></label>
+            <div class="inline form-actions">
+              <button class="primary">保存</button>
+              <button type="button" @click="testSource(sourceForm.id || undefined)">测试连接</button>
+              <button type="button" @click="resetSource">新建</button>
+            </div>
+            <div class="card-list">
+              <div v-for="source in datasources" :key="source.id" class="card" :class="{ selected: source.id === sourceForm.id }" @click="editSource(source)">
+                <b>{{ source.name }}</b>
+                <span class="muted">{{ source.username }}</span>
+                <button type="button" class="danger" @click.stop="removeSource(source.id)">删除</button>
+              </div>
+            </div>
+          </details>
+        </form>
       </aside>
-      <section class="stage">
-        <div class="toolbar">
-          <div class="tool-group">
-            <button @click="changeTemplate((current) => mergeSelection(current, selection))">合并</button>
-            <button @click="changeTemplate((current) => unmergeSelection(current, selection))">取消合并</button>
+      <section v-if="!isBoardMode && template" class="stage canvas-shell">
+        <header class="canvas-bar">
+          <div class="canvas-path" v-if="pageBlock === 'filter'">筛选<span>/</span><b>{{ editingParam ? (paramForm.label || paramForm.name) : '新建' }}</b></div>
+          <div class="canvas-path" v-else-if="pageBlock === 'chart'">图表<span>/</span><b>{{ chartForm.title || '新建' }}</b></div>
+          <div class="canvas-path" v-else>表格<span>/</span><b>{{ canvasLabel }}</b></div>
+        <div v-if="pageBlock === 'table'" class="toolbar">
+          <div v-if="columnCanvas" class="tool-group">
+            <button type="button" @click="addColumn">添加列</button>
+            <button type="button" @click="removeColumn">删除列</button>
+          </div>
+          <div v-if="!columnCanvas" class="tool-group">
+            <button type="button" @click="changeTemplate((current) => mergeSelection(current, selection))">合并</button>
+            <button type="button" @click="changeTemplate((current) => unmergeSelection(current, selection))">拆分</button>
+          </div>
+          <div v-if="!columnCanvas" class="tool-group">
+            <n-dropdown trigger="click" :options="[{ label: '在上方插入', key: 'above' }, { label: '在下方插入', key: 'below' }]" @select="insertRowAt">
+              <button type="button">插入行</button>
+            </n-dropdown>
+            <n-dropdown trigger="click" :options="[{ label: '在左侧插入', key: 'left' }, { label: '在右侧插入', key: 'right' }]" @select="insertColAt">
+              <button type="button">插入列</button>
+            </n-dropdown>
+            <n-dropdown trigger="click" :options="[{ label: '删除行', key: 'row' }, { label: '删除列', key: 'col' }]" @select="deleteSelection">
+              <button type="button">删除</button>
+            </n-dropdown>
           </div>
           <div class="tool-group">
-            <button @click="changeTemplate((current) => insertRow(current, selection.r1)); clampSelection()">上方插入行</button>
-            <button @click="changeTemplate((current) => insertRow(current, selection.r2 + 1)); clampSelection()">下方插入行</button>
-            <button @click="changeTemplate((current) => insertCol(current, selection.c1)); clampSelection()">左侧插入列</button>
-            <button @click="changeTemplate((current) => insertCol(current, selection.c2 + 1)); clampSelection()">右侧插入列</button>
-            <button @click="changeTemplate((current) => deleteRows(current, selection.r1, selection.r2)); clampSelection()">删除行</button>
-            <button @click="changeTemplate((current) => deleteCols(current, selection.c1, selection.c2)); clampSelection()">删除列</button>
+            <button type="button" :class="{ active: nameCell?.style?.bold }" @click="toggleBold">B</button>
+            <button type="button" :class="{ active: nameCell?.style?.border }" @click="toggleBorder">边框</button>
+            <button type="button" :class="{ active: (nameCell?.style?.align ?? 'left') === 'left' }" @click="stylePatch({ align: 'left' })">左</button>
+            <button type="button" :class="{ active: nameCell?.style?.align === 'center' }" @click="stylePatch({ align: 'center' })">中</button>
+            <button type="button" :class="{ active: nameCell?.style?.align === 'right' }" @click="stylePatch({ align: 'right' })">右</button>
+            <n-dropdown trigger="click" :options="[{ label: '顶端对齐', key: 'top' }, { label: '垂直居中', key: 'middle' }, { label: '底端对齐', key: 'bottom' }]" @select="(key: string) => stylePatch({ valign: key as 'top' | 'middle' | 'bottom' })">
+              <button type="button">垂直</button>
+            </n-dropdown>
+            <button type="button" :class="{ active: nameCell?.style?.wrap }" @click="stylePatch({ wrap: !nameCell?.style?.wrap })">换行</button>
           </div>
-          <div class="tool-group">
-            <button :class="{ active: focusCell?.style?.bold }" @click="toggleBold">加粗</button>
-            <button :class="{ active: focusCell?.style?.border }" @click="toggleBorder">边框</button>
-            <button :class="{ active: (focusCell?.style?.align ?? 'left') === 'left' }" @click="stylePatch({ align: 'left' })">左</button>
-            <button :class="{ active: focusCell?.style?.align === 'center' }" @click="stylePatch({ align: 'center' })">中</button>
-            <button :class="{ active: focusCell?.style?.align === 'right' }" @click="stylePatch({ align: 'right' })">右</button>
-            <button :class="{ active: (focusCell?.style?.valign ?? 'middle') === 'top' }" @click="stylePatch({ valign: 'top' })">顶</button>
-            <button :class="{ active: (focusCell?.style?.valign ?? 'middle') === 'middle' }" @click="stylePatch({ valign: 'middle' })">垂直居中</button>
-            <button :class="{ active: focusCell?.style?.valign === 'bottom' }" @click="stylePatch({ valign: 'bottom' })">底</button>
-            <button :class="{ active: focusCell?.style?.wrap }" @click="stylePatch({ wrap: !focusCell?.style?.wrap })">换行</button>
+          <div v-if="columnCanvas" class="tool-group">
+            <label class="mini">列宽<input type="number" min="48" max="480" :value="template.colWidths[anchor.c]" @change="resizeColumn(anchor.c, Number(($event.target as HTMLInputElement).value))" /></label>
           </div>
-          <div class="tool-group">
+          <div v-else class="tool-group">
             <label class="mini">冻结行<input type="number" min="0" max="8" :value="template.freezeRows || 0" @change="setFreeze('freezeRows', Number(($event.target as HTMLInputElement).value))" /></label>
             <label class="mini">冻结列<input type="number" min="0" max="8" :value="template.freezeCols || 0" @change="setFreeze('freezeCols', Number(($event.target as HTMLInputElement).value))" /></label>
           </div>
         </div>
+        </header>
+        <div v-if="pageBlock === 'table'" class="formula-bar">
+          <b>{{ canvasLabel }}</b>
+          <span class="fx">fx</span>
+          <input :value="formulaText" aria-label="单元格内容" @change="commitFormula(($event.target as HTMLInputElement).value)" />
+        </div>
+        <div class="canvas-page report-page">
+        <template v-for="kind in layoutOf()" :key="kind">
+        <section v-if="kind === 'filter'" class="page-block" :class="{ selected: pageBlock === 'filter', over: blockOver === 'filter' }" @click="focusFilter()" @dragover.prevent="blockOver = 'filter'" @dragleave="blockOver = null" @drop.prevent="moveBlock('filter', $event)">
+          <header class="block-bar" draggable="true" @dragstart.stop="startBlockDrag('filter', $event)">
+            <span class="drag-grip" aria-hidden="true">⠿</span>
+            <span>筛选</span>
+            <button type="button" @click.stop="removeBlock('filter')">删除</button>
+          </header>
+          <div class="page-row">
+            <button v-for="param in template.params || []" :key="param.name" type="button" class="page-chip" :class="{ selected: pageBlock === 'filter' && editingParam === param.name }" @click.stop="focusFilter(param.name)">
+              {{ param.label || param.name }}
+              <span @click.stop="removeParam(param.name)">×</span>
+            </button>
+            <button type="button" class="page-add" @click.stop="startFilter">添加筛选</button>
+          </div>
+        </section>
+        <section v-else-if="kind === 'table'" class="page-block table-block" :class="{ selected: pageBlock === 'table', over: blockOver === 'table' }" @click="focusTable()" @dragover.prevent="blockOver = 'table'" @dragleave="blockOver = null" @drop.prevent="moveBlock('table', $event)">
+          <header class="block-bar" draggable="true" @dragstart.stop="startBlockDrag('table', $event)">
+            <span class="drag-grip" aria-hidden="true">⠿</span>
+            <span>表格</span>
+            <button type="button" @click.stop="removeBlock('table')">删除</button>
+          </header>
+        <ColumnCanvas
+          v-if="columnCanvas && bands"
+          :template="template"
+          :title-row="bands.title"
+          :header-row="bands.header"
+          :detail-row="bands.detail"
+          :selected-col="anchor.c"
+          :title-selected="focusBand === 'title'"
+          @select-column="selectColumn"
+          @select-title="selectTitle"
+          @drop-field="dropOnColumn"
+          @resize-col="resizeColumn($event.c, $event.width)"
+          @add-column="addColumn"
+        />
         <GridView
+          v-else
           :template="template"
           :selection="selection"
           :editing="editing"
@@ -935,39 +1405,100 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           @drop-field="dropField"
           @resize-col="resizeColumn($event.c, $event.width)"
         />
+        </section>
+        <section v-else class="page-block" :class="{ selected: pageBlock === 'chart', over: blockOver === 'chart' }" @dragover.prevent="blockOver = 'chart'" @dragleave="blockOver = null" @drop.prevent="moveBlock('chart', $event)">
+          <header class="block-bar" draggable="true" @dragstart.stop="startBlockDrag('chart', $event)">
+            <span class="drag-grip" aria-hidden="true">⠿</span>
+            <span>图表</span>
+            <button type="button" @click.stop="removeBlock('chart')">删除</button>
+          </header>
+          <div class="page-charts">
+            <article v-for="(chart, index) in template.charts || []" :key="`${chart.title}-${index}`" class="chart-block" draggable="true" :class="{ selected: pageBlock === 'chart' && editingChart === index }" @click="focusChart(index)" @dragstart.stop="startChartDrag(index, $event)" @dragover.prevent @drop.stop.prevent="dropChartCard(index, $event)">
+              <b>{{ chart.title || '未命名图表' }}</b>
+              <button type="button" class="chip-x" @click.stop="removeChart(index)">删除</button>
+              <span>{{ chartTypeLabel(chart.type) }}</span>
+              <div class="chart-slots">
+                <button type="button" @dragover.prevent @drop.prevent="dropOnChart(index, 'category', $event)">分类 {{ chart.categoryField || '拖入字段' }}</button>
+                <button type="button" @dragover.prevent @drop.prevent="dropOnChart(index, 'value', $event)">数值 {{ chart.valueField || '拖入字段' }}</button>
+              </div>
+            </article>
+            <button type="button" class="page-add" @click="focusChart(-1)">添加图表</button>
+          </div>
+        </section>
+        </template>
+        </div>
       </section>
-      <aside class="props">
-        <details open>
-          <summary>单元格</summary>
-        <div class="form">
-          <label>文本
-            <input :value="focusCell?.binding ? '' : focusCell?.text ?? ''" @change="updateFocusText(($event.target as HTMLInputElement).value)" />
-          </label>
-          <label>字号
-            <select :value="focusCell?.style?.fontSize ?? 12" @change="stylePatch({ fontSize: Number(($event.target as HTMLSelectElement).value) })">
-              <option v-for="size in [12, 14, 16, 18, 20, 24]" :key="size" :value="size">{{ size }}</option>
+      <aside v-if="!isBoardMode && template" class="props">
+        <form v-if="pageBlock === 'chart'" class="form" @submit.prevent="saveChart">
+          <p class="prop-caption"><b>图表 {{ chartForm.title || '新建' }}</b></p>
+          <label>标题<input v-model="chartForm.title" placeholder="区域金额" /></label>
+          <label>类型
+            <select v-model="chartForm.type">
+              <option value="bar">柱状图</option>
+              <option value="line">折线图</option>
+              <option value="pie">饼图</option>
             </select>
           </label>
-          <label>字体色
-            <span class="color-row"><input type="color" :value="focusCell?.style?.color || '#111827'" @input="stylePatch({ color: ($event.target as HTMLInputElement).value })" /></span>
+          <label>数据集
+            <select v-model="chartForm.dataset" @change="loadChartFields(false)">
+              <option value="" disabled>请选择</option>
+              <option v-for="dataset in datasets" :key="dataset.id" :value="dataset.name">{{ dataset.name }}</option>
+            </select>
           </label>
-          <label>背景色
-            <span class="color-row">
-              <input type="color" :value="focusCell?.style?.background || '#ffffff'" @input="stylePatch({ background: ($event.target as HTMLInputElement).value })" />
-              <button type="button" @click="stylePatch({ background: '' })">无</button>
-            </span>
+          <label>分类字段
+            <select v-if="(columns[chartForm.dataset] || []).length" v-model="chartForm.categoryField">
+              <option value="" disabled>请选择</option>
+              <option v-for="field in columns[chartForm.dataset]" :key="field" :value="field">{{ field }}</option>
+            </select>
+            <input v-else v-model="chartForm.categoryField" placeholder="region" />
           </label>
-          <label>行高
-            <input type="number" min="20" max="200" :value="template.rowHeights[anchor.r]" @change="updateRowHeight(Number(($event.target as HTMLInputElement).value))" />
+          <label>数值字段
+            <select v-if="(columns[chartForm.dataset] || []).length" v-model="chartForm.valueField">
+              <option value="" disabled>请选择</option>
+              <option v-for="field in columns[chartForm.dataset]" :key="field" :value="field">{{ field }}</option>
+            </select>
+            <input v-else v-model="chartForm.valueField" placeholder="amount" />
           </label>
-          <label>小数位
-            <input type="number" min="0" max="6" :value="focusCell?.style?.decimals ?? ''" @change="stylePatch({ decimals: ($event.target as HTMLInputElement).value === '' ? undefined : Number(($event.target as HTMLInputElement).value) })" />
+          <div class="inline">
+            <button class="primary">{{ editingChart != null ? '保存修改' : '添加图表' }}</button>
+            <button v-if="editingChart != null" type="button" class="danger" @click="removeChart(editingChart)">删除</button>
+          </div>
+          <p class="help">分类字段做横轴，数值字段做高度。也可以把左侧字段拖到图表上。</p>
+        </form>
+        <form v-else-if="pageBlock === 'filter'" class="form" @submit.prevent="saveParam">
+          <p class="prop-caption"><b>筛选 {{ editingParam ? (paramForm.label || paramForm.name) : '新建' }}</b></p>
+          <label>参数名<input v-model="paramForm.name" placeholder="month" /></label>
+          <label>显示名<input v-model="paramForm.label" placeholder="月份" /></label>
+          <label>类型
+            <select v-model="paramForm.type">
+              <option value="text">文本</option>
+              <option value="number">数字</option>
+              <option value="date">日期</option>
+              <option value="select">下拉</option>
+              <option value="range">范围</option>
+            </select>
           </label>
-          <label>背景图
-            <input :value="focusCell?.style?.image ?? ''" placeholder="https:// 或 data:image" @change="stylePatch({ image: ($event.target as HTMLInputElement).value })" />
+          <label v-if="paramForm.type === 'select'">选项<textarea v-model="paramForm.options" placeholder="一行一个，或用逗号分隔" /></label>
+          <label>默认值<input v-model="paramForm.defaultValue" :placeholder="paramForm.type === 'range' ? '起,止' : ''" /></label>
+          <div class="inline">
+            <button class="primary">{{ editingParam ? '保存修改' : '添加筛选' }}</button>
+            <button v-if="editingParam" type="button" class="danger" @click="removeParam(editingParam)">删除</button>
+          </div>
+          <p class="help">参数名对应 SQL 里的 :参数名。预览时显示在表格上方。</p>
+        </form>
+        <template v-else>
+        <div class="prop-tabs" role="tablist">
+          <button type="button" :class="{ active: propTab === 'content' }" @click="propTab = 'content'">内容</button>
+          <button type="button" :class="{ active: propTab === 'look' }" @click="propTab = 'look'">外观</button>
+          <button type="button" :class="{ active: propTab === 'data' }" @click="propTab = 'data'">数据</button>
+        </div>
+        <p class="prop-caption"><b>{{ inspectorCaption }}</b></p>
+        <div v-show="propTab === 'content'" class="form">
+          <label>{{ textLabel }}
+            <input :value="nameCell?.binding ? '' : nameCell?.text ?? ''" @change="updateFocusText(($event.target as HTMLInputElement).value)" />
           </label>
           <label>内容
-            <select :value="focusCell?.kind || 'text'" @change="setKind(($event.target as HTMLSelectElement).value as Cell['kind'])">
+            <select :value="valueCell?.kind || 'text'" @change="setKind(($event.target as HTMLSelectElement).value as Cell['kind'])">
               <option value="text">文本</option>
               <option value="image">图片</option>
               <option value="qrcode">二维码</option>
@@ -976,24 +1507,49 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             </select>
           </label>
           <label>字典
-            <select :value="focusCell?.dict || ''" @change="setDict(($event.target as HTMLSelectElement).value)">
+            <select :value="valueCell?.dict || ''" @change="setDict(($event.target as HTMLSelectElement).value)">
               <option value="">无</option>
               <option v-for="dict in template.dicts || []" :key="dict.name" :value="dict.name">{{ dict.name }}</option>
             </select>
           </label>
         </div>
-        </details>
+        <div v-show="propTab === 'look'" class="form">
+          <label>字号
+            <select :value="nameCell?.style?.fontSize ?? 12" @change="stylePatch({ fontSize: Number(($event.target as HTMLSelectElement).value) })">
+              <option v-for="size in [12, 14, 16, 18, 20, 24]" :key="size" :value="size">{{ size }}</option>
+            </select>
+          </label>
+          <label>字体色
+            <span class="color-row"><input type="color" :value="nameCell?.style?.color || '#111827'" @input="stylePatch({ color: ($event.target as HTMLInputElement).value })" /></span>
+          </label>
+          <label>背景色
+            <span class="color-row">
+              <input type="color" :value="nameCell?.style?.background || '#ffffff'" @input="stylePatch({ background: ($event.target as HTMLInputElement).value })" />
+              <button type="button" @click="stylePatch({ background: '' })">无</button>
+            </span>
+          </label>
+          <label>行高
+            <input type="number" min="20" max="200" :value="template.rowHeights[anchor.r]" @change="updateRowHeight(Number(($event.target as HTMLInputElement).value))" />
+          </label>
+          <label>小数位
+            <input type="number" min="0" max="6" :value="valueCell?.style?.decimals ?? ''" @change="setDecimals(($event.target as HTMLInputElement).value)" />
+          </label>
+          <label>背景图
+            <input :value="valueCell?.style?.image ?? ''" placeholder="https:// 或 data:image" @change="setImage(($event.target as HTMLInputElement).value)" />
+          </label>
+        </div>
+        <div v-show="propTab === 'data'">
         <details open>
           <summary>数据绑定</summary>
         <div class="form">
           <label>数据集
-            <select :value="focusCell?.binding?.dataset ?? ''" @change="updateBinding({ dataset: ($event.target as HTMLSelectElement).value })">
+            <select :value="valueCell?.binding?.dataset ?? ''" @change="updateBinding({ dataset: ($event.target as HTMLSelectElement).value })">
               <option value="">无</option>
               <option v-for="dataset in datasets" :key="dataset.id" :value="dataset.name">{{ dataset.name }}</option>
             </select>
           </label>
           <label>字段
-            <input :value="focusCell?.binding?.field ?? ''" list="field-options" @change="updateBinding({ field: ($event.target as HTMLInputElement).value })" />
+            <input :value="valueCell?.binding?.field ?? ''" list="field-options" @change="updateBinding({ field: ($event.target as HTMLInputElement).value })" />
             <datalist id="field-options">
               <option v-for="field in fieldOptions" :key="field" :value="field" />
             </datalist>
@@ -1002,14 +1558,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             </datalist>
           </label>
           <label>扩展
-            <select :value="focusCell?.binding?.expand ?? 'down'" @change="updateBinding({ expand: ($event.target as HTMLSelectElement).value as Binding['expand'] })">
+            <select :value="valueCell?.binding?.expand ?? 'down'" @change="updateBinding({ expand: ($event.target as HTMLSelectElement).value as Binding['expand'] })">
               <option value="down">向下扩展</option>
               <option value="right">向右扩展</option>
               <option value="value">取首行</option>
             </select>
           </label>
-          <button type="button" @click="changeTemplate((current) => setBinding(current, anchor.r, anchor.c, null))">清除绑定</button>
-          <p class="help" v-if="activeDataset">拖拽左侧字段到单元格，明细字段使用向下扩展，表头汇总字段使用取首行。</p>
+          <button type="button" @click="changeTemplate((current) => setBinding(current, dataPos().r, dataPos().c, null))">清除绑定</button>
+          <p class="help" v-if="activeDataset">把左侧字段拖到列上。明细字段向下扩展，汇总字段取首行。</p>
         </div>
         </details>
         <details open>
@@ -1047,7 +1603,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           </label>
           <label>值<input v-model="ruleForm.value" /></label>
           <button type="button" @click="addRule">添加条件样式</button>
-          <p class="help">{{ (focusCell?.rules || []).map((rule) => `${rule.op} ${rule.value}`).join('，') || '当前单元格还没有条件样式' }}</p>
+          <p class="help">{{ (valueCell?.rules || []).map((rule) => `${rule.op} ${rule.value}`).join('，') || '当前列还没有条件样式' }}</p>
         </div>
         </details>
         <details>
@@ -1088,6 +1644,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <p class="help">主表行紧挨着下一行明细，两行都用向下扩展。Ctrl+C / Ctrl+V 复制和粘贴单元格格式。</p>
         </div>
         </details>
+        </div>
+        </template>
       </aside>
     </div>
   </div>

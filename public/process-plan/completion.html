@@ -1,91 +1,9 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
+  <meta charset="utf-8">
   <title>完工率看板</title>
-  <script src="../vendor/echarts.min.js"></script>
-  <script>if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embed");</script>
-  <link rel="stylesheet" href="theme.css" />
+  <script src="/legacy-report.js"></script>
 </head>
-<body>
-  <h2 class="page-title">完工率看板</h2>
-  <p class="hint">按计划完成时间统计工单级完工率（工单个数）/工单数量完工率</p>
-  <div class="query-row">
-    <div id="date-bar"></div>
-    <div id="filter-bar"></div>
-  </div>
-  <div id="kpis"></div>
-  <section class="panel">
-    <h3 class="h2">完工率趋势</h3>
-    <div id="trend" class="chart tall"></div>
-  </section>
-  <section class="panel">
-    <h3 class="h2" id="table-title">原始表明细（随筛选联动, 27,201 行）</h3>
-    <div id="table"></div>
-  </section>
-  <script src="../material-plan-ops/query-params.js"></script>
-  <script src="../material-plan-ops/query-api.js"></script>
-  <script src="data-config.js"></script>
-  <script src="pp-view.js"></script>
-  <script>
-    const V = PpView;
-    const FILTERS = ["supply_org", "organization_code", "project", "planner"];
-    let filtersReady = false;
-    function bindFilters(rows) {
-      if (filtersReady) return;
-      const table = V.of(rows, "table_row");
-      document.getElementById("filter-bar").innerHTML = V.selectBar([
-        { id: "supply_org", label: "供应组织", values: V.uniq(table, (r) => r.attrs.supplyOrg) },
-        { id: "organization_code", label: "组织CODE", values: V.uniq(table, (r) => r.attrs.org || r.organization_code) },
-        { id: "project", label: "项目", values: V.uniq(table, (r) => r.attrs.project) },
-        { id: "planner", label: "计划员AD", values: V.uniq(table, (r) => r.attrs.planner) }
-      ]);
-      document.getElementById("q-search").onclick = () => main();
-      document.getElementById("q-reset").onclick = () => { V.resetSelects(FILTERS); main(); };
-      filtersReady = true;
-    }
-    async function main() {
-      const { rows } = await V.load("completion", filtersReady ? V.readSelects(FILTERS) : { start_date: document.getElementById("start_date").value, end_date: document.getElementById("end_date").value });
-      bindFilters(rows);
-      const kpi = V.of(rows, "kpi");
-      const by = Object.fromEntries(kpi.map((r) => [r.bucket_key, r]));
-      document.getElementById("kpis").innerHTML = V.kpiHtml([
-        { name: "工单个数完工率（整体）", value: V.pct(by.wo_count?.metric_num), color: "c-blue", sub: V.int(by.wo_count?.metric_num2) + " / " + (by.wo_count?.metric_text || "") },
-        { name: "工单数量完工率（整体）", value: V.pct(by.wo_qty?.metric_num), color: "c-orange", sub: V.int(by.wo_qty?.metric_num2) + " / " + (by.wo_qty?.metric_text || "") },
-        { name: "工单总数", value: V.int(by.total?.metric_num), color: "c-green", sub: "筛选后" }
-      ]);
-      const count = V.of(rows, "trend", "count_rate");
-      const qty = V.of(rows, "trend", "qty_rate");
-      const cats = count.map((r) => r.bucket_key);
-      const chart = V.chart("trend");
-      chart?.setOption(V.base({
-        legend: { data: ["工单个数完工率", "工单数量完工率"] },
-        xAxis: { type: "category", data: cats, axisLabel: { rotate: 40, fontSize: 10 } },
-        yAxis: { type: "value", max: 100, axisLabel: { formatter: "{value}%" } },
-        series: [
-          { name: "工单个数完工率", type: "bar", data: count.map((r) => V.num(r.metric_num)), itemStyle: { color: "#3b82f6" }, barMaxWidth: 14 },
-          { name: "工单数量完工率", type: "line", data: qty.map((r) => V.num(r.metric_num)), itemStyle: { color: "#f97316" }, smooth: true }
-        ]
-      }), true);
-      const table = V.of(rows, "table_row").map((r) => r.attrs);
-      document.getElementById("table-title").textContent = "原始表明细（随筛选联动, 27,201 行）";
-      V.mountPager(document.getElementById("table"), table, (slice) => V.dataTable([
-        { key: "org", title: "组织CODE", left: true },
-        { key: "project", title: "项目", left: true },
-        { key: "vendor", title: "供应商", left: true },
-        { key: "wo", title: "工单号", left: true },
-        { key: "item", title: "装配件编码", left: true },
-        { key: "planner", title: "计划员AD", left: true },
-        { key: "qty", title: "工单初始数量" },
-        { key: "done", title: "已完工数量" },
-        { key: "status", title: "工单状态" },
-        { key: "planEnd", title: "计划完成时间" },
-        { key: "finish", title: "完工时间" }
-      ], slice));
-      window.addEventListener("resize", () => chart?.resize());
-    }
-    document.getElementById("date-bar").innerHTML = V.dateBar();
-    main().catch((e) => { document.body.insertAdjacentHTML("beforeend", '<p class="hint">' + e.message + "</p>"); });
-  </script>
-</body>
+<body><a href="/reports">返回报表管理</a></body>
 </html>

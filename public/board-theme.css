@@ -1,0 +1,41 @@
+html body, html.embed body {
+  margin:0;
+  font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;
+  color:#182337;
+  background:#f5f7fb;
+}
+html body:has(> #view) {
+  display:flex;
+  flex-direction:column;
+  padding:22px 24px 0;
+  height:100dvh;
+}
+body > #view { flex:1; min-height:350px; display:block; }
+html.embed body:not(:has(#app)) { padding:0 0 24px; }
+body .board-back { background:white; color:#3568ef; width:32px; height:32px; border:1px solid #e7ebf2; box-shadow:none; }
+body h1 { font-size:21px; line-height:1.4; font-weight:700; }
+body .subhead { color:#657489; font-size:13px; margin:0 0 16px; }
+body .panel,body .kpi { border:1px solid #e7ebf2; background:white; border-radius:14px; padding:16px; }
+body .panel { margin-bottom:14px; overflow:auto; }
+body .kpis { gap:14px; margin-bottom:14px; }
+body .kpi .num,body .value { color:#172135; font-size:26px; font-variant-numeric:tabular-nums; }
+body .kpi .sub { color:#63748a; }
+body .tabs { margin:0 0 14px; padding:4px; background:#eaf0f8; border-radius:10px; gap:4px; }
+body .tabs button { background:none; color:#576882; border:none; padding:7px 12px; border-radius:7px; }
+body .tabs button.on,body .tabs button:hover { color:#3568ef; background:white; box-shadow:0 1px 3px #142a5010; }
+body input[type=date],body .sel,body .modes select,body .modes button,body .pager button,body .pager select,body .btn.ghost {
+  color:#34445e; border:1px solid #dbe2ec; background:white; border-radius:7px;
+}
+body .btn,body .modes button.on { background:#3568ef; color:white; border-radius:7px; }
+body .rules { background:#f7f9fc; border-color:#e7ebf2; color:#62728c; }
+body .rules b { color:#253049; }
+body table thead th { color:#5d6d86; background:#f7f9fc; }
+body .topbar .status { color:#159775; }
+body .topbar .meta,body .meta,body .note,body .sub,body label { color:#657489; }
+body #query { flex:none; }
+@media(max-width:740px) {
+  html body:has(> #view) { padding:14px 12px 0; }
+  body .topbar,body .fulfill-split { display:flex; flex-wrap:wrap; }
+  body .filters { gap:8px; }
+  body .filters input[type=date],body .filters .sel { min-width:120px; }
+}

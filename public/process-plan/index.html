@@ -1,44 +1,9 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
+  <meta charset="utf-8">
   <title>加工计划运营</title>
-  <link rel="stylesheet" href="theme.css" />
+  <script src="/legacy-report.js"></script>
 </head>
-<body>
-  <h1>加工计划运营</h1>
-  <nav class="tabs" id="tabs"></nav>
-  <iframe id="view" title="加工计划看板"></iframe>
-  <script>
-    const pages = [
-      ["完工率看板", "completion.html"],
-      ["齐套运营看板", "kitting.html"],
-      ["加工计划变革进展看板", "change.html"],
-      ["在制工单执行监控", "wip.html"],
-      ["未完工工单分析看板", "unfinished.html"]
-    ];
-    const tabs = document.getElementById("tabs");
-    const view = document.getElementById("view");
-    let current = pages[0][1];
-    function srcOf(file) {
-      return file + "?embed=1";
-    }
-    function openTab(file) {
-      current = file;
-      view.src = srcOf(file);
-    }
-    pages.forEach(([label, file], index) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.textContent = label;
-      if (index === 0) btn.className = "on";
-      btn.onclick = () => {
-        tabs.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === btn));
-        openTab(file);
-      };
-      tabs.appendChild(btn);
-    });
-    openTab(pages[0][1]);
-  </script>
-</body>
+<body><a href="/reports">返回报表管理</a></body>
 </html>

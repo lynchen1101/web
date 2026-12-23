@@ -19,6 +19,7 @@ import type { ChartView } from '../types'
 const props = defineProps<{
   template: Template
   readonly?: boolean
+  document?: boolean
   selection?: Range | null
   editing?: { r: number; c: number; text: string } | null
   charts?: ChartView[]
@@ -36,7 +37,27 @@ const emit = defineEmits<{
 }>()
 
 const pointing = ref(false)
-const sheetWidth = computed(() => 42 + props.template.colWidths.reduce((sum, width) => sum + (width || 0), 0))
+const headless = computed(() => props.readonly && props.document)
+const gutter = computed(() => headless.value ? 0 : 42)
+const sheetWidth = computed(() => gutter.value + props.template.colWidths.reduce((sum, width) => sum + (width || 0), 0))
+const sheetStyle = computed(() => headless.value
+  ? { width: '100%', minWidth: `${sheetWidth.value}px` }
+  : { width: `${sheetWidth.value}px` })
+const rowLimit = computed(() => {
+  if (!headless.value) return props.template.rowCount
+  let last = 0
+  for (let r = 0; r < props.template.rowCount; r++) {
+    for (let c = 0; c < props.template.colCount; c++) {
+      if (isCovered(props.template.merges, r, c)) continue
+      const cell = props.template.cells[cellKey(r, c)]
+      if (!cell) continue
+      const has = !!cell.binding || !!(cell.text || '').trim() || (!!cell.kind && cell.kind !== 'text')
+      if (!has) continue
+      last = Math.max(last, r + (spanOf(props.template.merges, r, c).rowSpan || 1))
+    }
+  }
+  return Math.max(last, 1)
+})
 
 function media(cell?: Cell) {
   if (!cell || cell.binding || !cell.text || cell.text.startsWith('=') || cell.text.startsWith('#{')) return ''
@@ -59,7 +80,7 @@ function sticky(r: number, c: number): Record<string, string> {
   const freezeCols = props.template.freezeCols || 0
   const freezeRows = props.template.freezeRows || 0
   if (c < freezeCols) {
-    let left = 42
+    let left = gutter.value
     for (let i = 0; i < c; i++) left += props.template.colWidths[i] || 0
     style.left = `${left}px`
     style.position = 'sticky'
@@ -86,7 +107,7 @@ function paint(r: number, c: number) {
 function colHeadStyle(c: number) {
   const freezeCols = props.template.freezeCols || 0
   if (c >= freezeCols) return {}
-  let left = 42
+  let left = gutter.value
   for (let i = 0; i < c; i++) left += props.template.colWidths[i] || 0
   return { left: `${left}px`, zIndex: '6' }
 }
@@ -159,12 +180,12 @@ watch(() => props.editing, async (editing) => {
 
 <template>
   <div class="grid-scroll">
-    <table class="sheet" :style="{ width: sheetWidth + 'px' }">
+    <table class="sheet" :class="{ document: headless }" :style="sheetStyle">
       <colgroup>
-        <col style="width: 42px" />
+        <col v-if="!headless" style="width: 42px" />
         <col v-for="c in template.colCount" :key="c" :style="{ width: template.colWidths[c - 1] + 'px' }" />
       </colgroup>
-      <thead>
+      <thead v-if="!headless">
         <tr>
           <th class="corner"></th>
           <th v-for="c in template.colCount" :key="c" class="col-head" :style="colHeadStyle(c - 1)">
@@ -174,8 +195,8 @@ watch(() => props.editing, async (editing) => {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="r in template.rowCount" :key="r" :style="{ height: template.rowHeights[r - 1] + 'px' }">
-          <th class="row-head" :style="rowHeadStyle(r - 1)">{{ r }}</th>
+        <tr v-for="r in rowLimit" :key="r" :style="{ height: template.rowHeights[r - 1] + 'px' }">
+          <th v-if="!headless" class="row-head" :style="rowHeadStyle(r - 1)">{{ r }}</th>
           <template v-for="c in template.colCount" :key="`${r}-${c}`">
             <td
               v-if="!isCovered(template.merges, r - 1, c - 1)"

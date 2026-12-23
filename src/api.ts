@@ -1,8 +1,32 @@
-import type { Category, Dataset, Datasource, PreviewResult, QueryResult, ReportDetail, ReportSummary, Template } from './types'
+import type {
+  AskAnswer,
+  AskMetric,
+  Category,
+  Dataset,
+  Datasource,
+  PreviewResult,
+  QueryResult,
+  ReportConfigParam,
+  ReportDetail,
+  ReportSummary,
+  Template,
+} from './types'
+
+function readBody(text: string): { message?: string } | null {
+  if (!text) return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    return { message: text }
+  }
+}
+
+const apiOrigin = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') ?? ''
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
+  const response = await fetch(`${apiOrigin}${url}`, {
     ...options,
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
       ...(options?.headers ?? {}),
@@ -12,7 +36,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
     return undefined as T
   }
   const text = await response.text()
-  const body = text ? JSON.parse(text) : null
+  const body = readBody(text)
   if (!response.ok) {
     throw new Error(body?.message || response.statusText || '请求失败')
   }
@@ -21,13 +45,14 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
 
 export const api = {
   listReports: () => request<ReportSummary[]>('/api/reports'),
-  createReport: (name: string, description: string, categoryId?: number | null) =>
+  createReport: (name: string, description: string, categoryId?: number | null, kind?: string | null, entryPath?: string | null) =>
     request<ReportDetail>('/api/reports', {
       method: 'POST',
-      body: JSON.stringify({ name, description, categoryId: categoryId ?? null }),
+      body: JSON.stringify({ name, description, categoryId: categoryId ?? null, kind: kind ?? 'sheet', entryPath: entryPath ?? null }),
     }),
   getReport: (id: number) => request<ReportDetail>(`/api/reports/${id}`),
-  updateReport: (id: number, payload: { name: string; description?: string | null; template: Template }) =>
+  reportPeriods: (id: number) => request<string[]>(`/api/reports/${id}/periods`),
+  updateReport: (id: number, payload: { name: string; description?: string | null; template?: Template | null; kind?: string | null; entryPath?: string | null }) =>
     request<ReportDetail>(`/api/reports/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -44,6 +69,14 @@ export const api = {
   renameCategory: (id: number, name: string) =>
     request<Category>(`/api/reports/categories/${id}`, { method: 'PUT', body: JSON.stringify({ name }) }),
   deleteCategory: (id: number) => request<void>(`/api/reports/categories/${id}`, { method: 'DELETE' }),
+  listReportParams: () => request<ReportConfigParam[]>('/api/report-params'),
+  createReportParam: (payload: { paramCode: string; paramName: string; paramValue?: string | null }) =>
+    request<ReportConfigParam>('/api/report-params', { method: 'POST', body: JSON.stringify(payload) }),
+  updateReportParam: (
+    id: number,
+    payload: { paramCode: string; paramName: string; paramValue?: string | null },
+  ) => request<ReportConfigParam>(`/api/report-params/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteReportParam: (id: number) => request<void>(`/api/report-params/${id}`, { method: 'DELETE' }),
   previewReport: (id: number, params: Record<string, string> = {}) =>
     request<PreviewResult>(`/api/reports/${id}/preview`, {
       method: 'POST',
@@ -72,12 +105,32 @@ export const api = {
   updateDataset: (id: number, payload: { name: string; datasourceId?: number | null; sql: string; kind?: string }) =>
     request<Dataset>(`/api/datasets/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteDataset: (id: number) => request<void>(`/api/datasets/${id}`, { method: 'DELETE' }),
-  runDataset: (id: number) => request<QueryResult>(`/api/datasets/${id}/run`, { method: 'POST' }),
+  askCatalog: () => request<{
+    metrics: AskMetric[]
+    description?: string
+  }>('/api/ask/catalog'),
+  askData: (question: string) =>
+    request<AskAnswer>('/api/ask', {
+      method: 'POST',
+      body: JSON.stringify({ question }),
+    }),
+  runDataset: (
+    id: number,
+    params?: Record<string, string>,
+    body?: Record<string, string | null>,
+  ) => {
+    const query = params && Object.keys(params).length ? `?${new URLSearchParams(params).toString()}` : ''
+    return request<QueryResult>(`/api/datasets/${id}/run${query}`, {
+      method: 'POST',
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  },
 }
 
 export async function downloadReport(id: number, kind: 'excel' | 'pdf' = 'excel', params: Record<string, string> = {}) {
-  const response = await fetch(`/api/reports/${id}/${kind === 'pdf' ? 'pdf' : 'export'}`, {
+  const response = await fetch(`${apiOrigin}/api/reports/${id}/${kind === 'pdf' ? 'pdf' : 'export'}`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ params }),
   })
