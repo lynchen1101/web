@@ -99,6 +99,9 @@ const SEEDED_DATASETS: Array<{ id: number; name: string; reportId: number | null
   { id: 150, name: 'pp_change_progress', reportId: null, sql: 'select * from pp_change_progress' },
   { id: 151, name: 'pp_wip_monitor', reportId: 12, sql: 'select * from pp_wip_monitor' },
   { id: 152, name: 'pp_unfinished_wo', reportId: null, sql: 'select * from pp_unfinished_wo' },
+  { id: 329, name: 'ops_consistency_periods', reportId: 5, sql: 'select planning_period_code from ops_consistency_periods' },
+  { id: 330, name: 'ops_consistency_buckets', reportId: 5, sql: 'select plan_type from ops_consistency_buckets' },
+  { id: 331, name: 'ops_consistency_gross_top5', reportId: 5, sql: 'select material from ops_consistency_gross_top5' },
 ]
 
 function nowStamp() {
@@ -341,6 +344,40 @@ function createState() {
   function runDataset(dataset: Dataset, query: URLSearchParams, body: Record<string, string | null> | null) {
     const entity = query.get('entity') || body?.entity || 'cp'
     const period = query.get('period') || '2026-12-07'
+    if (dataset.name === 'ops_consistency_periods') {
+      return {
+        columns: ['planning_period_code'],
+        rows: [{ planning_period_code: 'W-20261214' }, { planning_period_code: 'W-20261207' }],
+        truncated: false,
+      }
+    }
+    if (dataset.name === 'ops_consistency_buckets') {
+      const current = String(body?.planning_period_code || query.get('planning_period_code') || 'W-20261214')
+      const last = String(body?.last_planning_period_code || query.get('last_planning_period_code') || '')
+      const titles = ['W1B', 'W2', 'W3', 'W4', 'W5A', 'W5B', ...Array.from({ length: 8 }, (_, i) => `W${i + 6}`), ...Array.from({ length: 15 }, (_, i) => `M${i + 1}`)]
+      const rows: Record<string, unknown>[] = []
+      for (const period of [current, last].filter(Boolean)) {
+        for (const plan of ['sop', 'mds', 'mps', 'mfg', 'gross', 'net']) {
+          titles.forEach((bucket_title, i) => {
+            rows.push({ plan_type: plan, planning_period_code: period, bucket_title, bucket_qty: 1000 + i * 10 + (period === last ? -50 : 0) })
+          })
+        }
+      }
+      return { columns: ['plan_type', 'planning_period_code', 'bucket_title', 'bucket_qty'], rows, truncated: false }
+    }
+    if (dataset.name === 'ops_consistency_gross_top5') {
+      return {
+        columns: ['material', 'bucket_qty'],
+        rows: [
+          { material: 'M1', bucket_qty: 400 },
+          { material: 'M2', bucket_qty: 250 },
+          { material: 'M3', bucket_qty: 150 },
+          { material: 'M4', bucket_qty: 80 },
+          { material: 'M5', bucket_qty: 50 },
+        ],
+        truncated: false,
+      }
+    }
     if (dataset.name === 'mps_period_options') {
       return { columns: ['scope', 'periodDate', 'periodLabel'], rows: periodOptionRows(), truncated: false }
     }

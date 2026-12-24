@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from "vue";
+import { onMounted, ref, shallowRef } from "vue";
 import { useRoute } from "vue-router";
 import { api } from "../api";
-import { readOperations } from "../boards/operations";
+import { buildOperations } from "../boards/operations";
 import ReportChart from "../boards/ReportChart.vue";
-import { numberText } from "../boards/assets";
+import { numberTextRounded } from "../boards/assets";
 import PageSpin from "../components/PageSpin.vue";
+
+const DATASET = {
+  periods: "ops_consistency_periods",
+  buckets: "ops_consistency_buckets",
+  top5: "ops_consistency_gross_top5",
+};
 
 const id = Number(useRoute().params.id);
 const periods = ref<string[]>([]);
@@ -13,38 +19,59 @@ const period = ref("");
 const applied = ref("");
 const loading = ref(false);
 const error = ref("");
-const report = shallowRef<ReturnType<typeof readOperations>>();
+const report = shallowRef<ReturnType<typeof buildOperations>>();
 const demandView = ref<"table" | "trend">("trend");
-const detailRows = computed(() => (report.value?.rows ?? []).filter(row => !["subtotal", "total"].includes(row.kind) && ![row.project, row.type, row.object].some(value => /合计|小计/.test(value))));
-const rails: Record<string, string> = {
-  主需求: "#7aa2ff",
-  主计划: "#73c0de",
-  加工计划: "#fac858",
-  "物料计划-毛需求": "#fc8452",
-  "物料计划-净需求": "#91cc75",
-};
+const datasetIds = ref<Record<string, number>>({});
+
+function lastPeriodOf(current: string) {
+  const index = periods.value.indexOf(current);
+  return index >= 0 ? periods.value[index + 1] ?? "" : "";
+}
+
+async function resolveDatasets() {
+  if (datasetIds.value.periods && datasetIds.value.buckets && datasetIds.value.top5) return;
+  const attached = await api.listReportDatasets(id);
+  const next: Record<string, number> = {};
+  for (const item of attached) next[item.name] = item.id;
+  if (!next[DATASET.periods] || !next[DATASET.buckets] || !next[DATASET.top5]) {
+    throw new Error("运营一致性数据集未挂接");
+  }
+  datasetIds.value = {
+    periods: next[DATASET.periods],
+    buckets: next[DATASET.buckets],
+    top5: next[DATASET.top5],
+  };
+}
 
 async function load(refresh = false) {
   if (loading.value) return;
   loading.value = true;
   error.value = "";
   try {
+    await resolveDatasets();
     if (refresh || !periods.value.length) {
-      const [detail, options] = await Promise.all([
-        api.getReport(id),
-        api.reportPeriods(id).catch((): string[] => []),
-      ]);
-      const fallback =
-        detail.template.params?.find((p) => p.name === "planning_period_code")
-          ?.defaultValue || "W-20261207";
-      periods.value = options.length ? options : [fallback];
-      if (!periods.value.includes(period.value))
-        period.value = options.includes(fallback) ? fallback : periods.value[0];
+      const { rows } = await api.runDataset(datasetIds.value.periods);
+      periods.value = (rows || [])
+        .map((row) => String(row.planning_period_code ?? "").trim())
+        .filter(Boolean);
+      if (!periods.value.includes(period.value)) period.value = periods.value[0] ?? "";
     }
-    const result = await api.previewReport(id, {
-      planning_period_code: period.value,
-    });
-    report.value = readOperations(result.template);
+    if (!period.value) {
+      report.value = undefined;
+      applied.value = "";
+      return;
+    }
+    const last = lastPeriodOf(period.value);
+    const [buckets, top5] = await Promise.all([
+      api.runDataset(datasetIds.value.buckets, {}, {
+        planning_period_code: period.value,
+        last_planning_period_code: last,
+      }),
+      api.runDataset(datasetIds.value.top5, {}, {
+        planning_period_code: period.value,
+      }),
+    ]);
+    report.value = buildOperations(buckets.rows || [], top5.rows || [], period.value, last);
     applied.value = period.value;
   } catch (e) {
     error.value = e instanceof Error ? e.message : "报表加载失败";
@@ -78,7 +105,7 @@ onMounted(() => load());
       </form>
     </header>
     <p v-if="error" class="banner" role="alert">{{ error }}</p>
-    <template v-else-if="report?.rows.length && report.periods.length">
+    <template v-else-if="report">
       <div class="report-metrics">
         <article v-for="kpi in report.kpis" :key="kpi.label" class="report-box">
           <span>{{ kpi.label }}</span
@@ -106,9 +133,9 @@ onMounted(() => load());
           <table class="weekly-table">
             <thead>
               <tr><th rowspan="2">计划类型</th><th v-if="report.weeks.length" :colspan="report.weeks.length">周次</th><th v-if="report.months.length" :colspan="report.months.length">月次</th></tr>
-              <tr><th v-for="period in report.periods" :key="period">{{ period }}</th></tr>
+              <tr><th v-for="item in report.periods" :key="item">{{ item }}</th></tr>
             </thead>
-            <tbody><tr v-for="row in report.weeklyRows" :key="row.type"><td>{{ row.type }}</td><td v-for="(value, i) in row.values" :key="i">{{ numberText(value) }}</td></tr></tbody>
+            <tbody><tr v-for="row in report.weeklyRows" :key="row.type"><td>{{ row.type }}</td><td v-for="(value, i) in row.values" :key="i">{{ numberTextRounded(value) }}</td></tr></tbody>
           </table>
         </div>
         <ReportChart v-else :chart="report.weeklyChart" hide-title />
@@ -120,64 +147,8 @@ onMounted(() => load());
           :chart="chart"
         />
       </div>
-      <section class="report-box">
-        <h3>
-          明细表 <small>{{ applied }} · 共 {{ detailRows.length }} 行</small>
-        </h3>
-        <div class="report-scroll detail-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th rowspan="2">计划类型</th>
-                <th rowspan="2">需求类型</th>
-                <th
-                  v-if="report.weeks.length"
-                  :colspan="report.weeks.length"
-                  class="week"
-                >
-                  周次
-                </th>
-                <th
-                  v-if="report.months.length"
-                  :colspan="report.months.length"
-                  class="month"
-                >
-                  月次
-                </th>
-              </tr>
-              <tr>
-                <th v-for="key in report.periods" :key="key">{{ key }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="(row, index) in detailRows"
-                :key="index"
-                :class="row.kind"
-              >
-                <td
-                >
-                  {{
-                    row.type !== detailRows[index - 1]?.type
-                      ? row.type
-                      : ""
-                  }}
-                </td>
-                <td>{{ row.object }}</td>
-                <td v-for="(cell, i) in row.cells" :key="i" class="numeric">
-                  <span>{{
-                    cell && Number.isFinite(Number(cell.replace(/,/g, "")))
-                      ? numberText(row.values[i])
-                      : cell
-                  }}</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-</template>
-    <p v-else-if="!loading" class="report-box">当前期次没有可展示的明细。</p>
+    </template>
+    <p v-else-if="!loading" class="report-box">当前没有可展示的期次。</p>
   </PageSpin>
 </template>
 
@@ -219,51 +190,5 @@ thead tr:first-child th {
 }
 tbody td {
   background: white;
-}
-.numeric {
-  position: relative;
-  text-align: right;
-}
-.numeric i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: currentColor;
-  opacity: 0.14;
-}
-.numeric span {
-  position: relative;
-}
-.week {
-  color: #3976ee;
-}
-.month {
-  color: #c98a16;
-}
-.prior {
-  color: #8794a8;
-}
-.total,
-.subtotal {
-  font-weight: 700;
-}
-.subtotal td { border-top: 1px solid #dce3ee; }
-@media (min-width: 800px) {
-  .detail-scroll :is(thead tr:first-child, tbody tr) > :nth-child(-n + 2) {
-    position: sticky;
-    z-index: 1;
-    text-align: left;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .detail-scroll :is(thead tr:first-child, tbody tr) > :first-child {
-    left: 0;
-    width: 148px;
-  }
-  .detail-scroll :is(thead tr:first-child, tbody tr) > :nth-child(2) {
-    left: 148px;
-    width: 190px;
-    border-right: 1px solid #e3e9f2;
-  }
-  .detail-scroll thead tr:first-child th:nth-child(-n + 2) { z-index: 4; }
 }
 </style>
