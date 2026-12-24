@@ -354,7 +354,7 @@ function createState() {
     if (dataset.name === 'ops_consistency_buckets') {
       const current = String(body?.planning_period_code || query.get('planning_period_code') || 'W-20261214')
       const last = String(body?.last_planning_period_code || query.get('last_planning_period_code') || '')
-      const titles = ['W1B', 'W2', 'W3', 'W4', 'W5A', 'W5B', ...Array.from({ length: 8 }, (_, i) => `W${i + 6}`), ...Array.from({ length: 15 }, (_, i) => `M${i + 1}`)]
+      const titles = [...Array.from({ length: 13 }, (_, i) => `W${i + 1}`), ...Array.from({ length: 15 }, (_, i) => `M${i + 1}`)]
       const rows: Record<string, unknown>[] = []
       for (const period of [current, last].filter(Boolean)) {
         for (const plan of ['sop', 'mds', 'mps', 'mfg', 'gross', 'net']) {

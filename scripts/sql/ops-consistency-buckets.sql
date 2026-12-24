@@ -1,7 +1,6 @@
--- 运营一致性 · 本期/上期按计划类型汇总
+-- 运营一致性 · 本期/上期按计划类型 + bucket_title 汇总
 -- 参数：planning_period_code 本期；last_planning_period_code 上期，空则只查本期
--- 各来源按 bucket_from_date/bucket_to_date 归到同期 MASTER_DEMAND_SCHEDULE 的 W/M（含 A/B）
--- 净需求、加工计划从宽表展开；加工计划期次按同日起始或后一个 D 期次；日 bucket 按重叠天数归周
+-- 净需求、加工计划从宽表展开，按同一期 MRP 的 W/M 日期归集；加工计划期次按同日起始或后一个 D 期次
 with params as (
   select
     btrim(cast(:planning_period_code as text)) as current_period,
@@ -24,7 +23,7 @@ mrp_start as (
    and coalesce(b.calc_field_flag, false) = false
   group by p.report_period
 ),
-mds_target as (
+mrp_target as (
   select
     b.planning_period_code as report_period,
     btrim(b.bucket_title) as bucket_title,
@@ -33,7 +32,7 @@ mds_target as (
   from themetis_md.md_workbench_period_bucket_details b
   join periods p on p.report_period = b.planning_period_code
   where b.tenant_id = 100008
-    and b.workbench_code = 'MASTER_DEMAND_SCHEDULE'
+    and b.workbench_code = 'MASTER_REQUIREMENT_PLANNING'
     and coalesce(b.calc_field_flag, false) = false
     and (
       btrim(b.bucket_title) ~ '^W'
@@ -71,13 +70,12 @@ mfd_pick as (
     ) as mfd_period
   from mrp_start s
 ),
-detail_qty as (
+src as (
   select
     'sop'::text as plan_type,
-    btrim(d.planning_period_code) as report_period,
-    d.bucket_from_date,
-    d.bucket_to_date,
-    sum(coalesce(d.bucket_qty, 0)) as bucket_qty
+    btrim(d.planning_period_code) as planning_period_code,
+    btrim(d.bucket_title) as bucket_title,
+    coalesce(d.bucket_qty, 0) as bucket_qty
   from themetis_data.scp_mds_planning_details d
   cross join params p
   where d.tenant_id = 100008
@@ -85,18 +83,16 @@ detail_qty as (
     and d.figure_code = 'SYS_FIG_CURR_SOP'
     and d.planning_period_code in (p.current_period, p.last_period)
     and coalesce(d.aggregated_type, 'NONE') = 'NONE'
-    and d.bucket_from_date is not null
-    and d.bucket_to_date is not null
-  group by 2, 3, 4
+    and d.bucket_title is not null
+    and btrim(d.bucket_title) <> ''
 
   union all
 
   select
     'mds'::text,
     btrim(d.planning_period_code),
-    d.bucket_from_date,
-    d.bucket_to_date,
-    sum(coalesce(d.bucket_qty, 0))
+    btrim(d.bucket_title),
+    coalesce(d.bucket_qty, 0)
   from themetis_data.scp_mds_planning_details d
   cross join params p
   where d.tenant_id = 100008
@@ -104,18 +100,16 @@ detail_qty as (
     and d.figure_code in ('SYS_FIG_NET_FORCAST', 'SYS_FIG_DEMAND_ORDER')
     and d.planning_period_code in (p.current_period, p.last_period)
     and coalesce(d.aggregated_type, 'NONE') = 'NONE'
-    and d.bucket_from_date is not null
-    and d.bucket_to_date is not null
-  group by 2, 3, 4
+    and d.bucket_title is not null
+    and btrim(d.bucket_title) <> ''
 
   union all
 
   select
     'mps'::text,
     btrim(d.planning_period_code),
-    d.bucket_from_date,
-    d.bucket_to_date,
-    sum(coalesce(d.bucket_qty, 0))
+    btrim(d.bucket_title),
+    coalesce(d.bucket_qty, 0)
   from themetis_data.scp_mps_planning_details d
   cross join params p
   where d.tenant_id = 100008
@@ -123,18 +117,16 @@ detail_qty as (
     and d.figure_code = 'SYS_FIG_MPS_PLAN_ADJ'
     and d.planning_period_code in (p.current_period, p.last_period)
     and coalesce(d.aggregated_type, 'NONE') = 'NONE'
-    and d.bucket_from_date is not null
-    and d.bucket_to_date is not null
-  group by 2, 3, 4
+    and d.bucket_title is not null
+    and btrim(d.bucket_title) <> ''
 
   union all
 
   select
     'gross'::text,
     btrim(d.planning_period_code),
-    d.bucket_from_date,
-    d.bucket_to_date,
-    sum(coalesce(d.bucket_qty, 0))
+    btrim(d.bucket_title),
+    coalesce(d.bucket_qty, 0)
   from themetis_data.scp_mrp_planning_details d
   cross join params p
   where d.tenant_id = 100008
@@ -142,9 +134,8 @@ detail_qty as (
     and d.figure_code = 'SYS_FIG_MRP_DEMAND_TOTAL'
     and d.planning_period_code in (p.current_period, p.last_period)
     and coalesce(d.aggregated_type, 'NONE') = 'NONE'
-    and d.bucket_from_date is not null
-    and d.bucket_to_date is not null
-  group by 2, 3, 4
+    and d.bucket_title is not null
+    and btrim(d.bucket_title) <> ''
 ),
 wide as (
   select
@@ -215,47 +206,32 @@ long_qty as (
    and coalesce(b.calc_field_flag, false) = false
    and btrim(b.bucket_title) <> 'T1'
 ),
-src_qty as (
-  select plan_type, report_period, bucket_from_date, bucket_to_date, bucket_qty
-  from detail_qty
-  union all
-  select plan_type, report_period, bucket_from_date, bucket_to_date, bucket_qty
-  from long_qty
-),
--- shortcut: 二次引用 src_qty，避免按目标周嵌套重算；解析器不支持 MATERIALIZED
-src_ready as (
-  select count(*) as n from src_qty
-),
 rolled as (
   select
     q.plan_type,
-    q.report_period,
+    q.report_period as planning_period_code,
     t.bucket_title,
     sum(
       q.bucket_qty
       * (least(q.bucket_to_date, t.bucket_to_date) - greatest(q.bucket_from_date, t.bucket_from_date))
       / nullif(q.bucket_to_date - q.bucket_from_date, 0)
     ) as bucket_qty
-  from src_qty q
-  join mds_target t
+  from long_qty q
+  join mrp_target t
     on t.report_period = q.report_period
    and q.bucket_from_date < t.bucket_to_date
    and q.bucket_to_date > t.bucket_from_date
-  join src_ready r on r.n >= 0
   group by q.plan_type, q.report_period, t.bucket_title
-),
-plan_types as (
-  select unnest(array['sop', 'mds', 'mps', 'mfg', 'gross', 'net']) as plan_type
 )
 select
-  p.plan_type,
-  t.report_period as planning_period_code,
-  t.bucket_title,
-  coalesce(r.bucket_qty, 0) as bucket_qty
-from plan_types p
-cross join mds_target t
-left join rolled r
-  on r.plan_type = p.plan_type
- and r.report_period = t.report_period
- and r.bucket_title = t.bucket_title
-order by p.plan_type, t.report_period, t.bucket_title
+  plan_type,
+  planning_period_code,
+  bucket_title,
+  sum(bucket_qty) as bucket_qty
+from (
+  select plan_type, planning_period_code, bucket_title, bucket_qty from src
+  union all
+  select plan_type, planning_period_code, bucket_title, bucket_qty from rolled
+) all_src
+group by plan_type, planning_period_code, bucket_title
+order by plan_type, planning_period_code, bucket_title

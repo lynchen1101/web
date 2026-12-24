@@ -85,9 +85,7 @@ export function buildOperations(
     bucket_title: text(row.bucket_title),
     bucket_qty: roundQty(row.bucket_qty),
   }))
-  const { weeks, months, periods } = bucketColumns(
-    rows.filter(row => row.planning_period_code === currentPeriod).map(row => row.bucket_title),
-  )
+  const { weeks, months, periods } = bucketColumns(rows.map(row => row.bucket_title))
   const weeklyRows = TREND_ROWS.map(item => ({
     type: item.type,
     values: seriesOf(rows, item.plan, item.period === 'last' ? lastPeriod : currentPeriod, periods),
@@ -156,8 +154,8 @@ function assertHeaderRules() {
   const plain = bucketColumns(['W1', 'M1', 'D1'])
   if (plain.weeks.join() !== Array.from({ length: 13 }, (_, i) => `W${i + 1}`).join()) throw new Error('week headers')
   if (plain.months.join() !== Array.from({ length: 15 }, (_, i) => `M${i + 1}`).join()) throw new Error('month headers')
-  const split = bucketColumns(['W1B', 'W5A', 'W5B', 'W5'])
-  if (!split.weeks.includes('W1B') || split.weeks.includes('W1') || !split.weeks.includes('W5A') || !split.weeks.includes('W5B') || split.weeks.includes('W4A')) throw new Error('A/B headers')
+  const split = bucketColumns(['W5A', 'W5B', 'W5'])
+  if (!split.weeks.includes('W5A') || !split.weeks.includes('W5B') || split.weeks.includes('W4A')) throw new Error('A/B headers')
   const empty = seriesOf([], 'gross', 'W-1', ['W1', 'M1'])
   if (empty[0] !== 0 || empty[1] !== 0) throw new Error('missing bucket defaults to 0')
 }
