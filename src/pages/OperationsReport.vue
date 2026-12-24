@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from "vue";
+import { computed, onMounted, ref, shallowRef } from "vue";
 import { useRoute } from "vue-router";
 import { api } from "../api";
 import { readOperations } from "../boards/operations";
@@ -14,6 +14,8 @@ const applied = ref("");
 const loading = ref(false);
 const error = ref("");
 const report = shallowRef<ReturnType<typeof readOperations>>();
+const demandView = ref<"table" | "trend">("trend");
+const detailRows = computed(() => (report.value?.rows ?? []).filter(row => !["subtotal", "total"].includes(row.kind) && ![row.project, row.type, row.object].some(value => /合计|小计/.test(value))));
 const rails: Record<string, string> = {
   主需求: "#7aa2ff",
   主计划: "#73c0de",
@@ -92,22 +94,40 @@ onMounted(() => load());
           </svg>
         </article>
       </div>
-      <div class="report-pair">
+      <section class="report-box demand-chart">
+        <div class="demand-chart-heading">
+          <h3>需求走势</h3>
+          <button class="view-toggle" :title="demandView === 'table' ? '切换为折线图' : '切换为表格'" :aria-label="demandView === 'table' ? '切换为折线图' : '切换为表格'" @click="demandView = demandView === 'table' ? 'trend' : 'table'">
+            <svg v-if="demandView === 'table'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 19h18M4 16l5-6 4 3 7-9"/></svg>
+            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 4v16"/></svg>
+          </button>
+        </div>
+        <div v-if="demandView === 'table'" class="report-scroll">
+          <table class="weekly-table">
+            <thead>
+              <tr><th rowspan="2">计划类型</th><th v-if="report.weeks.length" :colspan="report.weeks.length">周次</th><th v-if="report.months.length" :colspan="report.months.length">月次</th></tr>
+              <tr><th v-for="period in report.periods" :key="period">{{ period }}</th></tr>
+            </thead>
+            <tbody><tr v-for="row in report.weeklyRows" :key="row.type"><td>{{ row.type }}</td><td v-for="(value, i) in row.values" :key="i">{{ numberText(value) }}</td></tr></tbody>
+          </table>
+        </div>
+        <ReportChart v-else :chart="report.weeklyChart" hide-title />
+      </section>
+      <div class="report-pair demand-comparison-pair">
         <ReportChart
-          v-for="chart in report.charts.slice(0, 2)"
+          v-for="chart in report.charts"
           :key="chart.title"
           :chart="chart"
         />
       </div>
       <section class="report-box">
         <h3>
-          明细表 <small>{{ applied }} · 共 {{ report.rows.length }} 行</small>
+          明细表 <small>{{ applied }} · 共 {{ detailRows.length }} 行</small>
         </h3>
-        <div class="report-scroll">
+        <div class="report-scroll detail-scroll">
           <table>
             <thead>
               <tr>
-                <th rowspan="2">项目号</th>
                 <th rowspan="2">计划类型</th>
                 <th rowspan="2">需求类型</th>
                 <th
@@ -131,41 +151,20 @@ onMounted(() => load());
             </thead>
             <tbody>
               <tr
-                v-for="(row, index) in report.rows"
+                v-for="(row, index) in detailRows"
                 :key="index"
                 :class="row.kind"
               >
-                <td>
-                  {{
-                    row.project !== report.rows[index - 1]?.project
-                      ? row.project
-                      : ""
-                  }}
-                </td>
                 <td
-                  :style="{
-                    borderLeft: `3px solid ${rails[row.type] || 'transparent'}`,
-                  }"
                 >
                   {{
-                    row.type !== report.rows[index - 1]?.type ||
-                    row.project !== report.rows[index - 1]?.project
+                    row.type !== detailRows[index - 1]?.type
                       ? row.type
                       : ""
                   }}
                 </td>
                 <td>{{ row.object }}</td>
                 <td v-for="(cell, i) in row.cells" :key="i" class="numeric">
-                  <i
-                    :class="i < report.weeks.length ? 'week' : 'month'"
-                    :style="{
-                      width:
-                        Math.min(
-                          100,
-                          (Math.abs(row.values[i]) / report.maxes[i]) * 100,
-                        ) + '%',
-                    }"
-                  ></i>
                   <span>{{
                     cell && Number.isFinite(Number(cell.replace(/,/g, "")))
                       ? numberText(row.values[i])
@@ -177,24 +176,23 @@ onMounted(() => load());
           </table>
         </div>
       </section>
-      <div class="report-pair">
-        <ReportChart
-          v-for="chart in report.charts.slice(2, 4)"
-          :key="chart.title"
-          :chart="chart"
-        />
-      </div>
-      <ReportChart
-        v-for="chart in report.charts.slice(4)"
-        :key="chart.title"
-        :chart="chart"
-      />
-    </template>
+</template>
     <p v-else-if="!loading" class="report-box">当前期次没有可展示的明细。</p>
   </PageSpin>
 </template>
 
 <style scoped>
+.demand-comparison-pair { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr); }
+@media (max-width: 800px) { .demand-comparison-pair { grid-template-columns: minmax(0, 1fr); } }
+.demand-chart-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.demand-chart-heading h3 { margin: 0; }
+.view-toggle { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 6px; color: #507ff7; border: 1px solid #dbe4f5; border-radius: 6px; background: #f5f8ff; cursor: pointer; }
+.view-toggle svg { position: static; width: 20px; height: 20px; }
+.weekly-table { width: 100% !important; min-width: max-content !important; table-layout: auto !important; }
+.weekly-table :is(th, td) { min-width: 62px; }
+.weekly-table :is(th, td) { text-align: right; }
+.weekly-table thead tr:first-child th:first-child, .weekly-table tbody td:first-child { text-align: left; min-width: 150px; }
+
 svg {
   position: absolute;
   width: 28%;
@@ -248,33 +246,24 @@ tbody td {
 .subtotal {
   font-weight: 700;
 }
-.total td,
-.subtotal td {
-  background: #f2f6ff;
-}
+.subtotal td { border-top: 1px solid #dce3ee; }
 @media (min-width: 800px) {
-  .report-scroll :is(thead tr:first-child, tbody tr) > :nth-child(-n + 3) {
+  .detail-scroll :is(thead tr:first-child, tbody tr) > :nth-child(-n + 2) {
     position: sticky;
     z-index: 1;
     text-align: left;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .report-scroll :is(thead tr:first-child, tbody tr) > :first-child {
+  .detail-scroll :is(thead tr:first-child, tbody tr) > :first-child {
     left: 0;
-    width: 84px;
-  }
-  .report-scroll :is(thead tr:first-child, tbody tr) > :nth-child(2) {
-    left: 84px;
     width: 148px;
   }
-  .report-scroll :is(thead tr:first-child, tbody tr) > :nth-child(3) {
-    left: 232px;
+  .detail-scroll :is(thead tr:first-child, tbody tr) > :nth-child(2) {
+    left: 148px;
     width: 190px;
     border-right: 1px solid #e3e9f2;
   }
-  .report-scroll thead tr:first-child th:nth-child(-n + 3) {
-    z-index: 4;
-  }
+  .detail-scroll thead tr:first-child th:nth-child(-n + 2) { z-index: 4; }
 }
 </style>

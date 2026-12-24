@@ -7,7 +7,7 @@ interface Instance {
   resize(): void
   dispose(): void
 }
-const props = defineProps<{ chart: Chart }>()
+const props = defineProps<{ chart: Chart; hideTitle?: boolean }>()
 const host = ref<HTMLElement>()
 const failed = ref(false)
 let instance: Instance | undefined
@@ -45,7 +45,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="report-box">
-    <h3>{{ chart.title }}</h3>
+    <h3 v-if="!hideTitle">{{ chart.title }}</h3>
     <p v-if="failed" role="alert">图表加载失败，请刷新页面重试。</p>
     <div ref="host" role="img" :aria-label="chart.title" :style="{ height: `${chart.height ?? 280}px` }"></div>
   </section>
