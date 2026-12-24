@@ -1,7 +1,7 @@
 <template>
   <PageSpin :show="loading" class="mpo-mrp-accuracy mpo-manual-rp" :class="{ embed, 'hub-light': hubLight }">
     <MpoBoardBack v-if="!embed" />
-    <h1>手工RP统计</h1>
+    <h1>手工PR统计</h1>
     <p class="hint">{{ statusHint }}</p>
 
     <MpoDateOrgQuery
@@ -17,7 +17,7 @@
       <p v-if="headEmpty" class="meta">暂无数据</p>
       <div v-else class="head-panel-inner">
         <div class="topbar">
-          <span class="lead-title">手工RP统计</span>
+          <span class="lead-title">手工PR统计</span>
           <div class="center">
             <span class="value">{{ kpiDisplay ?? '—' }}</span>
           </div>

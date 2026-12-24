@@ -12,7 +12,7 @@ import {
   type CallModeSet,
 } from './callReleaseAdapter'
 import { MpoDataConfig } from './dataConfig'
-import { mpoPrDefaultRange } from './mpoPrDateDefaults'
+import { mpoReportDefaultRange } from './mpoPrDateDefaults'
 import { queryParamsFromSearch } from './queryParams'
 import { waitForChartLayout } from './waitChartLayout'
 
@@ -21,7 +21,7 @@ const MODES = ['DUN-WEEK', 'DUN-DAY'] as const
 export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
   const q = new URLSearchParams(location.search)
   const p = queryParamsFromSearch(location.search)
-  const dr = mpoPrDefaultRange()
+  const dr = mpoReportDefaultRange()
   const startDate = ref(q.has('start_date') ? p.start_date : dr.start_date)
   const endDate = ref(q.has('end_date') ? p.end_date : dr.end_date)
   const organizationCode = ref(p.organization_code || '')

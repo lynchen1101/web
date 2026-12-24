@@ -2,7 +2,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, type Ref } from 
 import * as echarts from 'echarts'
 import { api } from '../api'
 import { MpoDataConfig } from './dataConfig'
-import { mpoPrDefaultRange } from './mpoPrDateDefaults'
+import { mpoReportDefaultRange } from './mpoPrDateDefaults'
 import { queryParamsFromSearch } from './queryParams'
 import { waitForChartLayout } from './waitChartLayout'
 import { buildManualRpBoardFromGrain, type ManualRpMonthRow } from './manualRpBoardAdapter'
@@ -14,7 +14,7 @@ export function useManualRp(opts: {
 }) {
   const q = new URLSearchParams(location.search)
   const p = queryParamsFromSearch(location.search)
-  const dr = mpoPrDefaultRange()
+  const dr = mpoReportDefaultRange()
   const startDate = ref(q.has('start_date') ? p.start_date : dr.start_date)
   const endDate = ref(q.has('end_date') ? p.end_date : dr.end_date)
   const orgCode = ref(p.organization_code || '')
@@ -96,7 +96,7 @@ export function useManualRp(opts: {
   function paint(grainRows: ReturnType<typeof mapMpoGrainRows>) {
     const view = buildManualRpBoardFromGrain(grainRows)
     if (view.empty) {
-      showChartError('当前日期区间与组织下无手工 RP 数据')
+      showChartError('当前日期区间与组织下无手工 PR 数据')
       return
     }
     headEmpty.value = false

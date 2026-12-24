@@ -9,6 +9,7 @@
       v-model:end-date="endDate"
       v-model:organization-code="orgCode"
       :org-choices="orgChoices"
+      week-monday-end
       :disabled="loading"
       @search="() => loadRows()"
     />

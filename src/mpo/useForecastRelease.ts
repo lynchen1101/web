@@ -10,7 +10,7 @@ import {
   type ForecastLv1Row,
   type ForecastMode,
 } from './forecastReleaseAdapter'
-import { mpoPrDefaultRange } from './mpoPrDateDefaults'
+import { mpoReportDefaultRange } from './mpoPrDateDefaults'
 import { queryParamsFromSearch } from './queryParams'
 import { waitForChartLayout } from './waitChartLayout'
 import { mpoEchartsBase } from './mpoEchartsHub'
@@ -27,7 +27,7 @@ export function useForecastRelease(opts: {
 }) {
   const q = new URLSearchParams(location.search)
   const p = queryParamsFromSearch(location.search)
-  const dr = mpoPrDefaultRange()
+  const dr = mpoReportDefaultRange()
   const startDate = ref(q.has('start_date') ? p.start_date : dr.start_date)
   const endDate = ref(q.has('end_date') ? p.end_date : dr.end_date)
   const orgCode = ref(p.organization_code || '')

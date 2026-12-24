@@ -34,11 +34,10 @@ export type CallChartSlice = {
   spanLabel: string
 }
 
-/** 期次下拉选项：始终 jit_period_code，不与日度折线横轴混用 */
+/** 期次下拉：仅 jit_period_code（与 bucket_key 在 period 粒度下相同），按后缀日期排序 */
 export function callPeriodSelectOptions(set?: CallModeSet): string[] {
-  if (!set) return []
-  if (set.periodCategories !== undefined) return set.periodCategories
-  return set.categories
+  if (!set?.periodCategories?.length) return []
+  return set.periodCategories
 }
 
 export function callModeHasChartData(set?: CallModeSet, mode?: string, periodCode?: string): boolean {
@@ -130,13 +129,20 @@ export function callResolveChart(
 ): CallChartSlice {
   if (!set) return { categories: [], data: [], min: 0, max: 100, spanLabel: '' }
   if (mode === 'DUN-WEEK') {
+    const periods = set.periodCategories
+    const data = periods.map((_, i) => {
+      const tot = set.periodTotals[i]
+      if (!tot?.total) return null
+      return Math.round((tot.direct / tot.total) * 10000) / 100
+    })
+    const bounds = chartBounds(data, 0, 5)
     const span = set.periodSpanByCode[periodCode]
     const spanLabel = span?.start && span?.end ? `${span.start} ~ ${span.end}` : ''
     return {
-      categories: set.categories,
-      data: set.data,
-      min: set.min,
-      max: set.max,
+      categories: periods,
+      data,
+      min: bounds.min,
+      max: bounds.max,
       spanLabel,
     }
   }
@@ -166,14 +172,15 @@ export function callResolveChart(
 }
 
 function buildModeSet(mode: 'DUN-WEEK' | 'DUN-DAY', periodRows: CallAggRow[], dayRows: CallAggRow[]): CallModeSet {
-  const periods = sortPeriodKeys(periodRows.map((r) => r.bucket_key))
-  const periodByKey = new Map(periodRows.map((r) => [r.bucket_key, r]))
+  const periodByKey = new Map(periodRows.map((r) => [r.jit_period_code || r.bucket_key, r]))
+  const periods = sortPeriodKeys([...periodByKey.keys()])
 
   const periodSpanByCode: Record<string, { start: string; end: string }> = {}
   periodRows.forEach((r) => {
+    const code = r.jit_period_code || r.bucket_key
     const start = r.period_start_date
     const end = r.period_end_date
-    if (start && end) periodSpanByCode[r.bucket_key] = { start, end }
+    if (start && end) periodSpanByCode[code] = { start, end }
   })
   dayRows.forEach((r) => {
     const code = r.jit_period_code

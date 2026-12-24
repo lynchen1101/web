@@ -14,6 +14,7 @@ const boardPages: Record<string, string> = {
   物料计划波动率: '/material-plan/wave',
   物料需求满足率: '/material-plan/fulfill',
   物料承诺达成率: '/material-plan/commit',
+  手工PR统计: '/material-plan/manual-rp',
   手工RP统计: '/material-plan/manual-rp',
   物料计划准确率: '/material-plan/mrp-accuracy',
   完工率看板: '/process?tab=completion',

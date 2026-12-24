@@ -2,10 +2,10 @@ import type { BoardSpec } from './boardAssemblerPr'
 import { callPeriodSelectOptions, callResolveChart, type CallModeSet } from './callReleaseAdapter'
 
 const CALL_RULES = [
-  '模式：DUN-WEEK 按期次汇总；DUN-DAY 期次下拉选定后，折线仅展示该期次 bucket_from_date 起止日内日度点',
-  '直接释放：料号在该叫料期次下所有分桶「原始需求量 = 调整后需求量」→ 是，任一不等 → 否',
-  '料号总数 = 该期次全量料号数；直接释放料号数 = 是否直接释放为「是」的料号数',
-  '料号级直接释放率 = 直接释放料号数 ÷ 料号总数',
+  '期次维度：统一按 jit_period_code（叫料期次），不使用 planning_period_code',
+  'DUN-WEEK 折线横轴为各 jit_period_code；DUN-DAY 选定 jit_period_code 后折线为期内日度点',
+  '直接释放：料号在该 jit_period_code 下所有分桶「原始需求量 = 调整后需求量」→ 是，任一不等 → 否',
+  '料号总数 = 该 jit_period_code 全量料号数；直接释放率 = 直接释放料号数 ÷ 料号总数',
 ]
 
 function escHtml(s: string) {
@@ -52,10 +52,11 @@ export function buildCallBoard(
       ? periodCode
       : row.periodCategories[row.periodCategories.length - 1] || ''
   const slice = callResolveChart(row, mode, period)
+  const head = callKpiMetaForPeriod(row, period)
   return {
     title: '叫料计划直接释放率',
-    kpi: row.kpi,
-    meta: row.meta,
+    kpi: head.kpi,
+    meta: head.meta,
     callSets: sets,
     charts: [
       {
