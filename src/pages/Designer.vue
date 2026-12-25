@@ -54,6 +54,7 @@ const datasources = ref<Datasource[]>([])
 const datasets = ref<Dataset[]>([])
 const columns = ref<Record<string, string[]>>({})
 const trial = ref<QueryResult | null>(null)
+const extractedParams = ref<string[] | null>(null)
 const tab = ref<'source' | 'dataset' | 'param' | 'chart'>('dataset')
 const propTab = ref<'content' | 'look' | 'data'>('content')
 const error = ref('')
@@ -447,6 +448,7 @@ function resetSource() {
 function resetDataset() {
   datasetForm.value = { id: 0, name: '', datasourceId: datasources.value[0]?.id ?? 0, sql: 'SELECT name, age, salary_money FROM demo', kind: 'sql' }
   trial.value = null
+  extractedParams.value = null
 }
 
 async function saveSource() {
@@ -557,6 +559,18 @@ async function runDataset(dataset: { id: number } = datasetForm.value) {
   }
 }
 
+async function readParams() {
+  error.value = ''
+  try {
+    if (!(await saveDataset())) return
+    const found = datasets.value.find((item) => item.id === datasetForm.value.id)
+    extractedParams.value = found?.params ? [...found.params] : []
+    notice.value = extractedParams.value.length ? `已读取 ${extractedParams.value.length} 个参数` : '当前语句没有参数'
+  } catch (err) {
+    showError(err, '读取参数失败')
+  }
+}
+
 function fillDataset(dataset: Dataset) {
   datasetForm.value = {
     id: dataset.id,
@@ -566,6 +580,7 @@ function fillDataset(dataset: Dataset) {
     kind: dataset.kind || 'sql',
   }
   trial.value = null
+  extractedParams.value = null
 }
 
 function showCurrentReport() {
@@ -1186,7 +1201,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <div class="inline">
             <button class="primary">保存</button>
             <button type="button" @click="runDataset()">读取字段</button>
+            <button type="button" @click="readParams">读取参数</button>
             <button type="button" @click="resetDataset">新建</button>
+          </div>
+          <div v-if="extractedParams" class="chips">
+            <span v-if="!extractedParams.length" class="muted">当前语句没有参数</span>
+            <span v-for="name in extractedParams" :key="name" class="chip">:{{ name }}</span>
           </div>
           <div v-if="columns[datasetForm.name]?.length" class="chips">
             <span v-for="field in columns[datasetForm.name]" :key="field" class="chip" draggable="true" @dragstart="onDragStart(datasetForm.name, field, $event)">{{ field }}</span>

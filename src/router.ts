@@ -3,7 +3,6 @@ import { checkSession } from './auth'
 import { homePath } from './navigation'
 import Login from './pages/Login.vue'
 import ReportList from './pages/ReportList.vue'
-import ReportParams from './pages/ReportParams.vue'
 import Designer from './pages/Designer.vue'
 import Preview from './pages/Preview.vue'
 import MpsReport from './pages/MpsReport.vue'
@@ -23,6 +22,15 @@ export const router = createRouter({
   routes: [
     { path: '/login', component: Login },
     { path: '/ask', component: () => import('./pages/AskData.vue') },
+    { path: '/ask/eval', component: () => import('./pages/AskEval.vue') },
+    { path: '/semantic', redirect: '/semantic/metrics' },
+    { path: '/semantic/metrics', component: () => import('./pages/SemanticMetrics.vue') },
+    { path: '/semantic/metrics/:id', component: () => import('./pages/SemanticMetricDetail.vue') },
+    { path: '/semantic/releases', component: () => import('./pages/SemanticReleases.vue') },
+    { path: '/semantic/glossary', component: () => import('./pages/SemanticGlossary.vue') },
+    { path: '/semantic/metadata', component: () => import('./pages/SemanticMetadata.vue') },
+    { path: '/semantic/llm', component: () => import('./pages/SemanticLlm.vue') },
+    { path: '/semantic/docs', component: () => import('./pages/SemanticDocs.vue') },
     { path: '/mps', component: MpsReport },
     { path: '/operations/:id(\\d+)', component: () => import('./pages/OperationsReport.vue') },
     { path: '/material', component: MaterialReport },
@@ -37,7 +45,7 @@ export const router = createRouter({
     { path: '/material-plan/manual-rp', component: ManualRp },
     { path: '/material-plan/urgent', component: Urgent },
     { path: '/reports', component: ReportList },
-    { path: '/reports/params', component: ReportParams },
+    { path: '/reports/params', redirect: '/reports' },
     { path: '/designer/:id', component: Designer },
     { path: '/preview/:id', component: Preview },
   ],

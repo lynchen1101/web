@@ -1,28 +1,57 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { api } from '../api'
-import type { AskAnswer, AskMetric } from '../types'
+import { downloadAskCsv, inferAskChart, type AskChartKind } from '../askChart'
+import { renderAskMarkdown } from '../askMarkdown'
+import AskChart from '../components/AskChart.vue'
+import type {
+  AskAnswer,
+  AskClarification,
+  AskConversationSummary,
+  AskFavorite,
+  AskHistoryItem,
+  AskMetric,
+  Datasource,
+} from '../types'
 
 type ChatItem = {
+  id?: string
   role: 'user' | 'assistant'
   text: string
   answer?: AskAnswer
   error?: string
+  pendingQuestion?: string
+  feedback?: 'up' | 'down' | null
+  chartKind?: AskChartKind
 }
 
-const catalog = ref<{ metrics: AskMetric[]; description?: string }>({ metrics: [] })
+const router = useRouter()
+const catalog = ref<{ metrics: AskMetric[]; description?: string; semanticVersion?: string; version?: string; defaultTenant?: string; defaultDatasourceId?: number }>({ metrics: [] })
+const datasources = ref<Datasource[]>([])
+const datasourceId = ref<number | undefined>(undefined)
+const tenantId = ref('100008')
 const question = ref('')
 const loading = ref(false)
+const progress = ref('正在解析问题并查询…')
 const messages = ref<ChatItem[]>([])
 const listEl = ref<HTMLElement | null>(null)
+const conversationId = ref(sessionStorage.getItem('report-studio:ask-conversation') || newConversationId())
+const conversations = ref<AskConversationSummary[]>([])
+const favorites = ref<AskFavorite[]>([])
 
 const samples = computed(() =>
   catalog.value.metrics.flatMap(metric => metric.sampleQuestions || []).slice(0, 8),
 )
 
 onMounted(async () => {
+  sessionStorage.setItem('report-studio:ask-conversation', conversationId.value)
   try {
     catalog.value = await api.askCatalog()
+    tenantId.value = catalog.value.defaultTenant || '100008'
+    datasourceId.value = catalog.value.defaultDatasourceId
+    datasources.value = await api.listDatasources()
+    if (!datasourceId.value && datasources.value[0]) datasourceId.value = datasources.value[0].id
   } catch (error) {
     messages.value.push({
       role: 'assistant',
@@ -30,18 +59,122 @@ onMounted(async () => {
       error: 'catalog',
     })
   }
+  await refreshSideLists()
+  await restoreConversation(conversationId.value)
 })
 
-async function ask(text?: string) {
-  const q = (text ?? question.value).trim()
-  if (!q || loading.value) return
+function newConversationId() {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+}
+
+async function refreshSideLists() {
+  try {
+    conversations.value = await api.listAskConversations()
+    favorites.value = await api.listAskFavorites()
+  } catch {
+    conversations.value = []
+    favorites.value = []
+  }
+}
+
+async function restoreConversation(id: string) {
+  try {
+    const detail = await api.getAskConversation(id)
+    conversationId.value = detail.id
+    sessionStorage.setItem('report-studio:ask-conversation', detail.id)
+    messages.value = detail.messages.map(item => ({
+      id: item.id,
+      role: item.role,
+      text: item.text,
+      answer: item.answer,
+      error: item.error,
+      pendingQuestion: item.pendingQuestion || (item.answer?.needsSqlConfirm || item.answer?.needsClarification ? item.answer.question : undefined),
+      feedback: item.feedback,
+      chartKind: inferAskChart(item.answer?.columns, item.answer?.rows, item.answer?.question || item.text)?.kind,
+    }))
+  } catch {
+    messages.value = []
+  }
+}
+
+function resetConversation() {
+  conversationId.value = newConversationId()
+  sessionStorage.setItem('report-studio:ask-conversation', conversationId.value)
+  messages.value = []
   question.value = ''
-  messages.value.push({ role: 'user', text: q })
+}
+
+async function openConversation(id: string) {
+  if (loading.value) return
+  await restoreConversation(id)
+  await scrollBottom()
+}
+
+async function removeConversation(id: string) {
+  await api.deleteAskConversation(id)
+  if (conversationId.value === id) resetConversation()
+  await refreshSideLists()
+}
+
+function historyPayload(): AskHistoryItem[] {
+  return messages.value
+    .filter(item => !item.error)
+    .map(item => ({
+      role: item.role,
+      text: item.text,
+      metricId: item.answer?.metricId || item.answer?.metric?.id,
+      period: item.answer?.period,
+      sql: item.answer?.sql,
+      table: tableOf(item.answer),
+      certified: item.answer?.certified,
+    }))
+}
+
+function tableOf(answer?: AskAnswer) {
+  if (answer?.selectedTable?.schema && answer.selectedTable.name) {
+    return `${answer.selectedTable.schema}.${answer.selectedTable.name}`
+  }
+  const matched = answer?.sql?.match(/\bfrom\s+([A-Za-z_][\w]*\.[A-Za-z_][\w]*)/i)
+  return matched?.[1]
+}
+
+async function ask(text?: string, clarification?: AskClarification, pendingQuestion?: string) {
+  const q = (pendingQuestion ?? text ?? question.value).trim()
+  if (!q || loading.value) return
+  if (!clarification) question.value = ''
+  messages.value.push({ role: 'user', text: clarification ? `选择：${clarification.title}` : q })
   loading.value = true
+  progress.value = '正在匹配已发布口径'
   await scrollBottom()
   try {
-    const answer = await api.askData(q)
-    messages.value.push({ role: 'assistant', text: answer.conclusion, answer })
+    const answer = await api.askDataStream(
+      {
+        question: q,
+        conversationId: conversationId.value,
+        history: historyPayload().slice(0, -1),
+        clarification: clarification
+          ? { type: clarification.type, id: clarification.id, schema: clarification.schema, name: clarification.name }
+          : undefined,
+        datasourceId: datasourceId.value,
+        tenantId: tenantId.value,
+      },
+      stage => {
+        progress.value = stage.message || progress.value
+      },
+    )
+    if (answer.conversationId) {
+      conversationId.value = answer.conversationId
+      sessionStorage.setItem('report-studio:ask-conversation', conversationId.value)
+    }
+    messages.value.push({
+      id: answer.assistantMessageId,
+      role: 'assistant',
+      text: answer.conclusion,
+      answer,
+      pendingQuestion: answer.needsClarification || answer.needsSqlConfirm ? q : undefined,
+      chartKind: inferAskChart(answer.columns, answer.rows, q)?.kind,
+    })
+    await refreshSideLists()
   } catch (error) {
     messages.value.push({
       role: 'assistant',
@@ -52,6 +185,93 @@ async function ask(text?: string) {
     loading.value = false
     await scrollBottom()
   }
+}
+
+async function choose(item: ChatItem, option: AskClarification) {
+  await ask(option.title, option, item.pendingQuestion || item.answer?.question)
+}
+
+async function confirmSql(item: ChatItem) {
+  const pending = item.pendingQuestion || item.answer?.question
+  const sql = item.answer?.sql
+  if (!pending || !sql || loading.value) return
+  if (item.answer) item.answer.needsSqlConfirm = false
+  messages.value.push({ role: 'user', text: '确认执行探索 SQL' })
+  loading.value = true
+  progress.value = '正在执行已确认的探索 SQL'
+  await scrollBottom()
+  try {
+    const answer = await api.askDataStream(
+      {
+        question: pending,
+        conversationId: conversationId.value,
+        history: historyPayload().slice(0, -1),
+        datasourceId: datasourceId.value,
+        tenantId: tenantId.value,
+        confirmSql: true,
+        sql,
+      },
+      stage => {
+        progress.value = stage.message || progress.value
+      },
+    )
+    if (answer.conversationId) {
+      conversationId.value = answer.conversationId
+      sessionStorage.setItem('report-studio:ask-conversation', conversationId.value)
+    }
+    messages.value.push({
+      id: answer.assistantMessageId,
+      role: 'assistant',
+      text: answer.conclusion,
+      answer,
+      chartKind: inferAskChart(answer.columns, answer.rows, pending)?.kind,
+    })
+    await refreshSideLists()
+  } catch (error) {
+    messages.value.push({
+      role: 'assistant',
+      text: error instanceof Error ? error.message : '问数失败',
+      error: 'ask',
+    })
+  } finally {
+    loading.value = false
+    await scrollBottom()
+  }
+}
+
+function cancelSql(item: ChatItem) {
+  if (item.answer) item.answer.needsSqlConfirm = false
+}
+
+function showSqlConfirm(item: ChatItem, index: number) {
+  if (!item.answer?.needsSqlConfirm || !item.answer.sql) return false
+  return !messages.value.slice(index + 1).some(next => next.answer?.sql === item.answer?.sql && (next.answer?.rows?.length || 0) > 0)
+}
+
+async function feedback(item: ChatItem, value: 'up' | 'down') {
+  if (!item.id) return
+  const next = item.feedback === value ? '' : value
+  const saved = await api.saveAskFeedback(item.id, { feedback: next })
+  item.feedback = (saved.feedback as 'up' | 'down' | null) || null
+}
+
+async function favoriteQuestion(text: string) {
+  await api.addAskFavorite(text)
+  await refreshSideLists()
+}
+
+async function removeFavorite(id: string) {
+  await api.deleteAskFavorite(id)
+  await refreshSideLists()
+}
+
+function exportAnswer(answer?: AskAnswer) {
+  if (!answer?.columns?.length || !answer.rows?.length) return
+  downloadAskCsv(`${answer.metricId || answer.queryId || 'ask-result'}.csv`, answer.columns, answer.rows)
+}
+
+function chartModel(item: ChatItem) {
+  return inferAskChart(item.answer?.columns, item.answer?.rows, item.answer?.question || item.text)
 }
 
 async function scrollBottom() {
@@ -67,11 +287,51 @@ function cell(value: unknown) {
 
 <template>
   <div class="ask-page">
+    <aside class="ask-history">
+      <div class="ask-history-head">
+        <h2>历史会话</h2>
+        <button type="button" @click="router.push('/ask/eval')">回归评测</button>
+      </div>
+      <button
+        v-for="item in conversations"
+        :key="item.id"
+        type="button"
+        class="ask-history-item"
+        :class="{ active: item.id === conversationId }"
+        @click="openConversation(item.id)"
+      >
+        <b>{{ item.title }}</b>
+        <small>{{ item.updatedAt }}</small>
+        <span @click.stop="removeConversation(item.id)">删除</span>
+      </button>
+      <h2>收藏问法</h2>
+      <button
+        v-for="item in favorites"
+        :key="item.id"
+        type="button"
+        class="ask-history-item"
+        @click="ask(item.question)"
+      >
+        <b>{{ item.question }}</b>
+        <span @click.stop="removeFavorite(item.id)">删除</span>
+      </button>
+    </aside>
     <section class="ask-main">
       <header class="ask-head">
         <div>
           <h1>智能问数</h1>
-          <p>用业务语言提问，系统按语义层口径生成只读 SQL，并返回可追溯结果。</p>
+          <p>用业务语言提问。能对上已发布口径时按指标查询；对不上时按数据源元数据生成只读 SQL。当前版本 {{ catalog.semanticVersion || catalog.version || '—' }}</p>
+        </div>
+        <div class="ask-scope">
+          <label>数据源
+            <select v-model.number="datasourceId">
+              <option v-for="item in datasources" :key="item.id" :value="item.id">{{ item.name }}</option>
+            </select>
+          </label>
+          <label>租户
+            <input v-model="tenantId" maxlength="32" />
+          </label>
+          <button type="button" class="ask-reset" @click="resetConversation">新会话</button>
         </div>
       </header>
       <div v-if="!messages.length" class="ask-empty">
@@ -81,16 +341,47 @@ function cell(value: unknown) {
         </div>
       </div>
       <div ref="listEl" class="ask-thread">
-        <article v-for="(item, index) in messages" :key="index" class="ask-msg" :class="item.role">
+        <article v-for="(item, index) in messages" :key="item.id || index" class="ask-msg" :class="item.role">
           <div class="ask-bubble">
-            <p>{{ item.text }}</p>
-            <template v-if="item.answer?.matched">
+            <div v-if="item.role === 'assistant'" class="ask-md" v-html="renderAskMarkdown(item.text)"></div>
+            <p v-else>{{ item.text }}</p>
+            <div v-if="item.answer?.relatedDocuments?.length" class="ask-docs">
+              <b>相关文档</b>
+              <p v-for="doc in item.answer.relatedDocuments" :key="doc.id">{{ doc.title }}{{ doc.snippet ? '：' + doc.snippet : '' }}</p>
+            </div>
+            <div v-if="showSqlConfirm(item, index)" class="ask-confirm">
+              <p>已生成探索性只读 SQL，确认后才会查询。</p>
+              <pre>{{ item.answer?.sql }}</pre>
+              <div class="ask-actions">
+                <button type="button" @click="confirmSql(item)">确认执行</button>
+                <button type="button" @click="cancelSql(item)">取消</button>
+              </div>
+            </div>
+            <div v-if="item.answer?.needsClarification && item.answer.clarifications?.length" class="ask-clarify">
+              <button
+                v-for="option in item.answer.clarifications"
+                :key="option.type + option.id"
+                type="button"
+                @click="choose(item, option)"
+              >
+                <b>{{ option.title }}</b>
+                <small v-if="option.subtitle">{{ option.subtitle }}</small>
+              </button>
+            </div>
+            <template v-if="(item.answer?.matched || item.answer?.sql) && !showSqlConfirm(item, index) && !item.answer?.fromDocuments">
               <dl class="ask-meta">
-                <div><dt>指标</dt><dd>{{ item.answer.metric?.title }} · {{ item.answer.certified ? '已认证' : '探索性' }}</dd></div>
-                <div><dt>口径</dt><dd>{{ item.answer.formula }}</dd></div>
+                <div><dt>指标</dt><dd>{{ item.answer.metric?.title || '探索性查询' }} · {{ item.answer.certified ? '已认证' : '探索性' }}</dd></div>
+                <div><dt>口径</dt><dd>{{ item.answer.formula || '按数据源元数据生成只读 SQL' }}</dd></div>
                 <div><dt>期次 / 租户</dt><dd>{{ item.answer.period || '按日期范围' }} / {{ item.answer.tenantId }}</dd></div>
+                <div><dt>语义版本</dt><dd>{{ item.answer.semanticVersion || '—' }} / {{ item.answer.metricId || item.answer.metric?.id || 'explore' }}{{ item.answer.exampleId ? ' · ' + item.answer.exampleId : '' }}</dd></div>
                 <div><dt>queryId</dt><dd>{{ item.answer.queryId }}</dd></div>
               </dl>
+              <div v-if="chartModel(item)" class="ask-chart-bar">
+                <button type="button" :class="{ active: item.chartKind === 'bar' }" @click="item.chartKind = 'bar'">柱状图</button>
+                <button type="button" :class="{ active: item.chartKind === 'line' }" @click="item.chartKind = 'line'">折线图</button>
+                <button type="button" :class="{ active: item.chartKind === 'pie' }" @click="item.chartKind = 'pie'">占比图</button>
+              </div>
+              <AskChart v-if="chartModel(item) && item.chartKind" :model="chartModel(item)!" :kind="item.chartKind" />
               <div v-if="item.answer.rows?.length" class="ask-table-wrap">
                 <table>
                   <thead>
@@ -105,6 +396,12 @@ function cell(value: unknown) {
                   </tbody>
                 </table>
               </div>
+              <div class="ask-actions">
+                <button v-if="item.answer.rows?.length" type="button" @click="exportAnswer(item.answer)">导出 CSV</button>
+                <button type="button" @click="favoriteQuestion(item.answer.question)">收藏问法</button>
+                <button type="button" :class="{ active: item.feedback === 'up' }" @click="feedback(item, 'up')">有用</button>
+                <button type="button" :class="{ active: item.feedback === 'down' }" @click="feedback(item, 'down')">无用</button>
+              </div>
               <p v-if="item.answer.truncated" class="ask-note">结果已截断，仅展示返回行。</p>
               <ul v-if="item.answer.caveats?.length" class="ask-caveats">
                 <li v-for="caveat in item.answer.caveats" :key="caveat">{{ caveat }}</li>
@@ -114,7 +411,7 @@ function cell(value: unknown) {
                 <pre>{{ item.answer.sql }}</pre>
               </details>
             </template>
-            <div v-else-if="item.answer?.suggestions?.length" class="ask-samples">
+            <div v-else-if="item.answer?.suggestions?.length && !item.answer.needsClarification" class="ask-samples">
               <button
                 v-for="metric in item.answer.suggestions"
                 :key="metric.id"
@@ -126,16 +423,16 @@ function cell(value: unknown) {
             </div>
           </div>
         </article>
-        <p v-if="loading" class="ask-loading">正在按口径生成 SQL 并查询…</p>
+        <p v-if="loading" class="ask-loading">{{ progress }}</p>
       </div>
       <form class="ask-composer" @submit.prevent="ask()">
-        <input v-model="question" maxlength="200" placeholder="例如：本期物料计划准确率是多少？" />
+        <input v-model="question" maxlength="200" placeholder="例如：本期物料计划准确率是多少？也可以继续追问“按组织拆开”" />
         <button type="submit" :disabled="loading || !question.trim()">提问</button>
       </form>
     </section>
     <aside class="ask-side">
-      <h2>语义层指标</h2>
-      <p>{{ catalog.description || '先匹配指标口径，再生成 SQL。' }}</p>
+      <h2>已发布指标</h2>
+      <p>{{ catalog.description || '先匹配指标口径；未覆盖的问题再按元数据查询。' }} 版本 {{ catalog.semanticVersion || catalog.version || '—' }}</p>
       <button
         v-for="metric in catalog.metrics"
         :key="metric.id"
@@ -152,13 +449,30 @@ function cell(value: unknown) {
 </template>
 
 <style scoped>
-.ask-page { display:grid; grid-template-columns:minmax(0,1fr) 320px; height:100%; min-height:0; background:var(--color-background); }
+.ask-page { display:grid; grid-template-columns:240px minmax(0,1fr) 280px; height:100%; min-height:0; background:var(--color-background); }
+.ask-history, .ask-side { overflow:auto; padding:20px 16px; background:#fff; }
+.ask-history { border-right:1px solid var(--color-border); }
+.ask-side { border-left:1px solid var(--color-border); }
+.ask-history-head { display:flex; justify-content:space-between; gap:8px; align-items:center; }
+.ask-history h2, .ask-side h2 { margin:16px 0 8px; font-size:16px; }
+.ask-history-head h2 { margin:0; }
+.ask-history-item { display:flex; flex-direction:column; gap:4px; width:100%; margin-top:8px; padding:10px; border:1px solid var(--color-border); border-radius:10px; background:#fff; text-align:left; cursor:pointer; }
+.ask-history-item.active { border-color:var(--color-primary); }
+.ask-history-item small, .ask-history-item span { color:var(--color-muted-foreground); font-size:12px; }
 .ask-main { display:flex; flex-direction:column; min-width:0; min-height:0; padding:20px 24px 16px; }
+.ask-head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
 .ask-head h1 { margin:0; font-size:22px; color:var(--color-heading); }
 .ask-head p, .ask-side p { margin:6px 0 0; color:var(--color-muted-foreground); }
+.ask-reset, .ask-history-head button, .ask-chart-bar button, .ask-actions button { height:32px; padding:0 12px; border:1px solid var(--color-border); border-radius:8px; background:#fff; cursor:pointer; }
+.ask-scope { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; }
+.ask-scope label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--color-muted-foreground); }
+.ask-scope select, .ask-scope input { height:32px; padding:0 8px; border:1px solid var(--color-border); border-radius:8px; background:#fff; }
+.ask-docs, .ask-confirm { margin-top:12px; }
+.ask-docs p, .ask-confirm p { margin:6px 0 0; color:var(--color-muted-foreground); }
+.ask-confirm pre { margin:8px 0 0; padding:10px; overflow:auto; background:#0f172a; color:#e2e8f0; border-radius:8px; font-size:12px; }
 .ask-empty { margin-top:18px; padding:16px; background:var(--color-card); border:1px solid var(--color-border); border-radius:12px; }
 .ask-samples { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
-.ask-samples button, .ask-metric, .ask-composer button { border:1px solid var(--color-border); background:#fff; color:var(--color-foreground); cursor:pointer; }
+.ask-samples button, .ask-metric, .ask-composer button, .ask-clarify button { border:1px solid var(--color-border); background:#fff; color:var(--color-foreground); cursor:pointer; }
 .ask-samples button { padding:7px 10px; border-radius:999px; }
 .ask-thread { flex:1; min-height:0; overflow:auto; margin:16px 0; display:flex; flex-direction:column; gap:12px; }
 .ask-msg { display:flex; }
@@ -166,10 +480,23 @@ function cell(value: unknown) {
 .ask-bubble { max-width:min(860px, 100%); padding:12px 14px; border-radius:12px; background:#fff; border:1px solid var(--color-border); }
 .ask-msg.user .ask-bubble { background:#3568ef; color:#fff; border-color:#3568ef; }
 .ask-bubble p { margin:0; white-space:pre-wrap; }
+.ask-md :deep(p) { margin:0 0 8px; }
+.ask-md :deep(p:last-child) { margin-bottom:0; }
+.ask-md :deep(ul), .ask-md :deep(ol) { margin:8px 0; padding-left:18px; }
+.ask-md :deep(code) { font-family:var(--font-mono); font-size:12px; background:var(--color-muted); padding:1px 4px; border-radius:4px; }
+.ask-md :deep(pre) { margin:8px 0 0; padding:10px; overflow:auto; background:#0f172a; color:#e2e8f0; border-radius:8px; }
+.ask-md :deep(pre code) { background:transparent; color:inherit; padding:0; }
+.ask-md :deep(table) { width:100%; border-collapse:collapse; margin-top:8px; font-size:12px; }
+.ask-md :deep(th), .ask-md :deep(td) { padding:6px 8px; border-bottom:1px solid var(--color-border); text-align:left; }
+.ask-clarify { display:grid; gap:8px; margin-top:12px; }
+.ask-clarify button { display:flex; flex-direction:column; gap:4px; padding:10px; border-radius:10px; text-align:left; }
+.ask-clarify small { color:var(--color-muted-foreground); }
 .ask-meta { display:grid; gap:6px; margin:12px 0 0; }
 .ask-meta div { display:grid; grid-template-columns:88px 1fr; gap:8px; }
 .ask-meta dt { color:var(--color-muted-foreground); }
 .ask-meta dd { margin:0; }
+.ask-chart-bar, .ask-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.ask-chart-bar button.active, .ask-actions button.active { border-color:var(--color-primary); color:var(--color-primary); }
 .ask-table-wrap { margin-top:12px; overflow:auto; max-height:280px; border:1px solid var(--color-border); border-radius:8px; }
 table { width:100%; border-collapse:collapse; font-size:12px; }
 th, td { padding:7px 8px; border-bottom:1px solid var(--color-border); text-align:left; white-space:nowrap; }
@@ -182,11 +509,13 @@ th { background:var(--color-muted); }
 .ask-composer input { flex:1; height:40px; padding:0 12px; border:1px solid var(--color-border-strong); border-radius:8px; }
 .ask-composer button { height:40px; padding:0 16px; border:0; border-radius:8px; background:var(--color-primary); color:#fff; }
 .ask-composer button:disabled { opacity:.5; cursor:not-allowed; }
-.ask-side { overflow:auto; padding:20px 16px; border-left:1px solid var(--color-border); background:#fff; }
-.ask-side h2 { margin:0; font-size:16px; }
 .ask-metric { display:flex; flex-direction:column; gap:4px; width:100%; margin-top:10px; padding:10px; border-radius:10px; text-align:left; }
 .ask-metric small, .ask-metric span { color:var(--color-muted-foreground); }
 .ask-metric span { font-size:12px; line-height:1.45; }
+@media (max-width: 1200px) {
+  .ask-page { grid-template-columns:minmax(0,1fr) 280px; }
+  .ask-history { display:none; }
+}
 @media (max-width: 980px) {
   .ask-page { grid-template-columns:1fr; }
   .ask-side { display:none; }

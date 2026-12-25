@@ -432,14 +432,6 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
             </div>
           </li>
         </ul>
-        <ul class="tree">
-          <li>
-            <div class="tree-node" :class="{ active: route.path === '/reports/params' }" @click="router.push('/reports/params')">
-              <span class="tree-caret"></span>
-              <span class="node-label">参数配置</span>
-            </div>
-          </li>
-        </ul>
         <div class="tree-split"></div>
         <ul class="tree">
           <li>

@@ -13,6 +13,7 @@ const operations = ref('')
 const leaving = ref(false)
 const links = computed(() => [
   { label: '智能问数', to: '/ask', icon: 'M5 6h14M5 12h9M5 18h6m8-8 2 2 4-4' },
+  { label: '语义层', to: '/semantic/metrics', icon: 'M4 6h16M4 12h10M4 18h7m9-9v10' },
   { label: '运营一致性报表', to: operations.value, icon: 'M4 5h16M4 11h9M4 17h6m4-1 3 3 5-6' },
   { label: '主计划运营指标', to: '/mps', icon: 'M4 19V10m5 9V4m5 15v-7m5 7V7' },
   { label: 'MRP 运营指标', to: '/material', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' },
@@ -20,10 +21,10 @@ const links = computed(() => [
   { label: '报表管理', to: '/reports', icon: 'M3 4h18v16H3zM3 9h18M9 9v11' },
 ].filter(item => item.to))
 const section = computed(() => links.value.find(item => route.path === item.to)?.label ||
-  (route.path === '/reports/params' ? '参数配置'
-    : route.path.startsWith('/designer/') ? '报表设计'
+  (route.path.startsWith('/designer/') ? '报表设计'
       : route.path.startsWith('/operations/') ? '运营一致性报表'
-        : route.path === '/ask' ? '智能问数'
+        : route.path === '/ask' || route.path === '/ask/eval' ? '智能问数'
+          : route.path.startsWith('/semantic') ? '语义层'
           : '报表预览'))
 
 watch(() => route.path, async path => {
@@ -59,7 +60,7 @@ async function signOut() {
       <nav aria-label="运营报表">
         <small>运营报表</small>
         <router-link v-for="item in links" :key="item.to" :to="item.to" :title="item.label"
-          :aria-label="item.label" :class="{ current: item.label === section || (item.to === '/reports' && (route.path.startsWith('/preview/') || route.path.startsWith('/designer/') || route.path === '/reports/params')) }">
+          :aria-label="item.label" :class="{ current: item.label === section || (item.to === '/reports' && (route.path.startsWith('/preview/') || route.path.startsWith('/designer/'))) || (item.to === '/semantic/metrics' && route.path.startsWith('/semantic')) }">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="item.icon" /></svg>
           <span>{{ item.label }}</span>
         </router-link>
