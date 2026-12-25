@@ -1025,8 +1025,8 @@ function boardRows(id: number) {
     trend.forEach((v, i) => {
       const weekYmd = `2026-11-${String(4 + i * 7).padStart(2, '0')}`
       const dayYmd = `2026-12-${String(1 + i).padStart(2, '0')}`
-      ;(['DUN-WEEK', 'DUN-DAY'] as const).forEach((figure_code) => {
-        const isWeek = figure_code === 'DUN-WEEK'
+      ;(['DUN-DAY', 'JIT'] as const).forEach((figure_code) => {
+        const isWeek = figure_code === 'DUN-DAY'
         rows.push({
           figure_code,
           jit_period_code: isWeek ? dunWeekFromYmd(weekYmd) : dunWeekFromYmd(dayYmd),

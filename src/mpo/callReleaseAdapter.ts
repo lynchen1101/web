@@ -13,14 +13,14 @@ export type CallAggRow = {
 export type CallModeSet = {
   kpi: string
   meta: string
-  /** 折线图横轴（DUN-WEEK；DUN-DAY 为默认期次，实际绘制止用 callResolveChart） */
+  /** 折线图横轴（DUN-DAY；JIT 为默认期次，实际绘制止用 callResolveChart） */
   categories: string[]
   data: Array<number | null>
   periodCategories: string[]
   periodTotals: Array<{ direct: number; total: number }>
   /** 期次起止（bucket_from_date min/max） */
   periodSpanByCode: Record<string, { start: string; end: string }>
-  /** DUN-DAY 日度明细，按 jit_period_code 过滤折线 */
+  /** JIT 日度明细，按 jit_period_code 过滤折线 */
   dayRows: CallAggRow[]
   min: number
   max: number
@@ -34,15 +34,15 @@ export type CallChartSlice = {
   spanLabel: string
 }
 
-/** 期次下拉：仅 jit_period_code（与 bucket_key 在 period 粒度下相同），按后缀日期排序 */
+/** 期次下拉：仅 jit_period_code（与 bucket_key 在 period 粒度下相同），倒序，默认取第一项 */
 export function callPeriodSelectOptions(set?: CallModeSet): string[] {
   if (!set?.periodCategories?.length) return []
-  return set.periodCategories
+  return [...set.periodCategories].reverse()
 }
 
 export function callModeHasChartData(set?: CallModeSet, mode?: string, periodCode?: string): boolean {
   if (!set) return false
-  if (mode === 'DUN-DAY' && periodCode) {
+  if (mode === 'JIT' && periodCode) {
     return set.dayRows.some((r) => r.jit_period_code === periodCode)
   }
   return Boolean(set.categories?.length)
@@ -95,7 +95,7 @@ function mapAggRow(r: Record<string, unknown>): CallAggRow | null {
   const grain = String(r.grain || '').trim()
   if (grain !== 'period' && grain !== 'day') return null
   const source_code = String(r.source_code || '').trim()
-  if (source_code !== 'DUN-WEEK' && source_code !== 'DUN-DAY') return null
+  if (source_code !== 'DUN-DAY' && source_code !== 'JIT') return null
   const bucket_key = String(r.bucket_key || '').trim()
   if (!bucket_key) return null
   const jit_period_code = String(r.jit_period_code || bucket_key).trim()
@@ -121,14 +121,14 @@ function mapAggRow(r: Record<string, unknown>): CallAggRow | null {
   }
 }
 
-/** 按所选期次解析折线：DUN-DAY 仅该期次 bucket_from_date 区间内日度点 */
+/** 按所选期次解析折线：JIT 仅该期次 bucket_from_date 区间内日度点 */
 export function callResolveChart(
   set: CallModeSet | undefined,
-  mode: 'DUN-WEEK' | 'DUN-DAY',
+  mode: 'DUN-DAY' | 'JIT',
   periodCode: string,
 ): CallChartSlice {
   if (!set) return { categories: [], data: [], min: 0, max: 100, spanLabel: '' }
-  if (mode === 'DUN-WEEK') {
+  if (mode === 'DUN-DAY') {
     const periods = set.periodCategories
     const data = periods.map((_, i) => {
       const tot = set.periodTotals[i]
@@ -171,7 +171,7 @@ export function callResolveChart(
   }
 }
 
-function buildModeSet(mode: 'DUN-WEEK' | 'DUN-DAY', periodRows: CallAggRow[], dayRows: CallAggRow[]): CallModeSet {
+function buildModeSet(mode: 'DUN-DAY' | 'JIT', periodRows: CallAggRow[], dayRows: CallAggRow[]): CallModeSet {
   const periodByKey = new Map(periodRows.map((r) => [r.jit_period_code || r.bucket_key, r]))
   const periods = sortPeriodKeys([...periodByKey.keys()])
 
@@ -209,19 +209,19 @@ function buildModeSet(mode: 'DUN-WEEK' | 'DUN-DAY', periodRows: CallAggRow[], da
     periodCategories: periods,
     periodTotals,
     periodSpanByCode,
-    dayRows: mode === 'DUN-DAY' ? dayRows : [],
+    dayRows: mode === 'JIT' ? dayRows : [],
     min: 0,
     max: 100,
   }
 
   const chartSlice =
-    mode === 'DUN-WEEK'
+    mode === 'DUN-DAY'
       ? (() => {
           const data = periods.map((p) => periodByKey.get(p)?.release_rate_pct ?? null)
           const bounds = chartBounds(data, 0, 5)
           return { categories: periods, data, min: bounds.min, max: bounds.max, spanLabel: '' }
         })()
-      : callResolveChart(draft, 'DUN-DAY', lastPeriod)
+      : callResolveChart(draft, 'JIT', lastPeriod)
 
   const lastRow = lastPeriod ? periodByKey.get(lastPeriod) : undefined
   const lastRate = lastRow?.release_rate_pct ?? null
@@ -240,11 +240,11 @@ function buildModeSet(mode: 'DUN-WEEK' | 'DUN-DAY', periodRows: CallAggRow[], da
   }
 }
 
-/** 数据集 SQL 已聚合：grain=period 期次、grain=day 为 DUN-DAY 按期次+日 */
+/** 数据集 SQL 已聚合：grain=period 期次、grain=day 为 JIT 按期次+日 */
 export function callSetsFromDetailRows(rawRows: Record<string, unknown>[]): Record<string, CallModeSet> {
   const rows = (rawRows || []).map(mapAggRow).filter((r): r is CallAggRow => r != null)
   const sets: Record<string, CallModeSet> = {}
-  ;(['DUN-WEEK', 'DUN-DAY'] as const).forEach((mode) => {
+  ;(['DUN-DAY', 'JIT'] as const).forEach((mode) => {
     const periodRows = rows.filter((r) => r.source_code === mode && r.grain === 'period')
     const dayRows = rows.filter((r) => r.source_code === mode && r.grain === 'day')
     sets[mode] = buildModeSet(mode, periodRows, dayRows)

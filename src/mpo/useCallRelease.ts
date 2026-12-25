@@ -12,21 +12,21 @@ import {
   type CallModeSet,
 } from './callReleaseAdapter'
 import { MpoDataConfig } from './dataConfig'
-import { mpoReportDefaultRange } from './mpoPrDateDefaults'
+import { mpoCallDefaultRange } from './mpoPrDateDefaults'
 import { queryParamsFromSearch } from './queryParams'
 import { waitForChartLayout } from './waitChartLayout'
 
-const MODES = ['DUN-WEEK', 'DUN-DAY'] as const
+const MODES = ['DUN-DAY', 'JIT'] as const
 
 export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
   const q = new URLSearchParams(location.search)
   const p = queryParamsFromSearch(location.search)
-  const dr = mpoReportDefaultRange()
+  const dr = mpoCallDefaultRange()
   const startDate = ref(q.has('start_date') ? p.start_date : dr.start_date)
   const endDate = ref(q.has('end_date') ? p.end_date : dr.end_date)
   const organizationCode = ref(p.organization_code || '')
   const orgChoices = ref<string[]>([])
-  const mode = ref<(typeof MODES)[number]>('DUN-WEEK')
+  const mode = ref<(typeof MODES)[number]>('DUN-DAY')
   const periodCode = ref('')
   const statusHint = ref('选择日期后查询叫料计划直接释放率')
   const empty = ref(false)
@@ -47,19 +47,19 @@ export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
   const periodOptions = ref<string[]>([])
 
   function currentSet() {
-    return sets[mode.value] ?? sets['DUN-WEEK'] ?? sets['DUN-DAY']
+    return sets[mode.value] ?? sets['DUN-DAY'] ?? sets['JIT']
   }
 
-  /** 仅查询完成后：默认 DUN-WEEK 无数据时自动切到有数据的模式，手动切换模式不调用 */
+  /** 仅查询完成后：默认 DUN-DAY 无数据时自动切到有数据的模式，手动切换模式不调用 */
   function syncModeToAvailableData() {
     if (callModeHasPeriodData(sets[mode.value]) || callModeHasChartData(sets[mode.value])) return
-    const alt: (typeof MODES)[number] = mode.value === 'DUN-WEEK' ? 'DUN-DAY' : 'DUN-WEEK'
+    const alt: (typeof MODES)[number] = mode.value === 'DUN-DAY' ? 'JIT' : 'DUN-DAY'
     if (callModeHasPeriodData(sets[alt]) || callModeHasChartData(sets[alt])) mode.value = alt
   }
 
   function modeHasAnyData(m: (typeof MODES)[number]) {
     const s = sets[m]
-    const period = m === mode.value ? periodCode.value : callPeriodSelectOptions(s).at(-1) || ''
+    const period = m === mode.value ? periodCode.value : callPeriodSelectOptions(s)[0] || ''
     return callModeHasPeriodData(s) || callModeHasChartData(s, m, period)
   }
 
@@ -84,7 +84,7 @@ export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
     periodOptions.value = periods
     if (!set) return
     if (!periods.length || !periods.includes(periodCode.value)) {
-      periodCode.value = periods[periods.length - 1] || ''
+      periodCode.value = periods[0] || ''
     }
     const head = callKpiMetaForPeriod(set, periodCode.value)
     kpi.value = head.kpi
@@ -138,7 +138,7 @@ export function useCallRelease(opts: { trendEl: Ref<HTMLElement | null> }) {
     const chartPoints = chartSlice.categories.length
     const span = chartSlice.spanLabel ? ` · ${chartSlice.spanLabel}` : ''
     const pointLabel =
-      painting === 'DUN-DAY'
+      painting === 'JIT'
         ? `期次 ${periodCode.value}${span} · ${chartPoints} 个日度点`
         : `${periodCount} 个叫料期次`
     statusHint.value = `已加载 ${pointLabel} · ${painting}` + scopeHint()

@@ -35,3 +35,13 @@ export function mpoReportDefaultRange(refDate?: Date | string) {
   const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0)
   return { start_date: mpoDefaultStartDate(now), end_date: toYmd(monthEnd) }
 }
+
+/** 叫料计划直接释放率：开始为当月 1 号，结束为当月最后一天 */
+export function mpoCallDefaultRange(refDate?: Date | string) {
+  const now = refDate ? new Date(refDate) : new Date()
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0)
+  return {
+    start_date: toYmd(new Date(now.getFullYear(), now.getMonth(), 1)),
+    end_date: toYmd(monthEnd),
+  }
+}

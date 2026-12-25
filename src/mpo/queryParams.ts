@@ -7,5 +7,6 @@ export function queryParamsFromSearch(search: string) {
     start_date: q.get('start_date') || DEFAULT_START,
     end_date: q.get('end_date') || DEFAULT_END,
     organization_code: q.get('organization_code') || '',
+    planning_period_code: q.get('planning_period_code') || '',
   }
 }

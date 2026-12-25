@@ -27,9 +27,13 @@ export function buildManualRpBoardFromGrain(rows: MpoGrainRow[]) {
   const qtyTotal = Number(head?.metric_text) || 0
   const monthsActive = Number(head?.attrs?.months_active) || 0
 
-  const barHeights = monthly.map((m) => m.lines)
+  const daily = rows
+    .filter((r) => r.grain === 'day_stat')
+    .sort((a, b) => a.sort_no - b.sort_no)
+  const barHeights = daily.map((r) => Number(r.metric_num) || 0)
   const rawMax = Math.max(0, ...barHeights)
   const chartMax = rawMax > 0 ? Math.ceil(rawMax * 1.08) : 10
+  const dayCount = daily.length
 
   return {
     empty: !monthly.length && !lineTotal,
@@ -37,9 +41,10 @@ export function buildManualRpBoardFromGrain(rows: MpoGrainRow[]) {
     meta: `${docTotal.toLocaleString('en-US')}张单据 · ${matCnt.toLocaleString('en-US')}个物料 · ${monthsActive}个月有申请 · 需求数量 ${qtyTotal.toLocaleString('en-US')}`,
     monthly,
     chart: {
-      categories: monthly.map((m) => m.month),
+      categories: daily.map((r) => r.bucket_key),
       data: barHeights,
       max: chartMax,
+      dayCount,
     },
   }
 }

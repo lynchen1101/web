@@ -19,6 +19,7 @@
     commit_orgs: 239,
     manual_rp: 14,
     manual_rp_orgs: 249,
+    manual_rp_periods: 337,
     mrp_accuracy: 6,
     mrp_accuracy_orgs: 299,
     mrp_accuracy_periods: 195

@@ -42,6 +42,8 @@ export const MpoDataConfig = {
     manual_rp: 14,
     /** mpo_manual_rp_orgs */
     manual_rp_orgs: 249,
+    /** mpo_manual_rp_periods · DISTINCT 期次 + min/max(ctp_request_date) */
+    manual_rp_periods: 337,
     /** mpo_urgent_qty · board 行（grain） */
     urgent: 10,
   },

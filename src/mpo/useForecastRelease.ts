@@ -262,9 +262,9 @@ export function useForecastRelease(opts: {
       showChartError('当前日期区间与组织下无预测释放率数据')
       return
     }
-    periodOptions.value = view.periods.map((item) => item.code)
-    if (!view.periods.some((p) => p.code === periodCode.value)) {
-      periodCode.value = view.period
+    periodOptions.value = view.periods.map((item) => item.code).reverse()
+    if (!periodOptions.value.includes(periodCode.value)) {
+      periodCode.value = periodOptions.value[0] || ''
     }
     headEmpty.value = false
     kpiDisplay.value = formatPct(view.kpi)
@@ -414,8 +414,9 @@ export function useForecastRelease(opts: {
         showChartError('当前日期区间与组织下无预测释放率数据')
         return
       }
-      if (!lv1Rows.some((r) => r.periodCode === periodCode.value)) {
-        periodCode.value = lv1Rows[lv1Rows.length - 1]?.periodCode || ''
+      periodOptions.value = lv1Rows.map((r) => r.periodCode).filter(Boolean).reverse()
+      if (!periodOptions.value.includes(periodCode.value)) {
+        periodCode.value = periodOptions.value[0] || ''
       }
       statusHint.value = `正在拉取 ${mode.value}…`
       await loadBars()
