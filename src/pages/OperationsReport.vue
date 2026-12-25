@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from "vue";
+import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute } from "vue-router";
+import { NPagination } from "naive-ui";
 import { api } from "../api";
-import { buildOperations } from "../boards/operations";
+import { TREND_ROWS, buildDetailRows, buildOperations } from "../boards/operations";
 import ReportChart from "../boards/ReportChart.vue";
 import { numberTextRounded } from "../boards/assets";
 import PageSpin from "../components/PageSpin.vue";
@@ -11,7 +12,9 @@ const DATASET = {
   periods: "ops_consistency_periods",
   buckets: "ops_consistency_buckets",
   top5: "ops_consistency_gross_top5",
+  details: "ops_consistency_details",
 };
+const PAGE_SIZES = [10, 50, 100, 200];
 
 const id = Number(useRoute().params.id);
 const periods = ref<string[]>([]);
@@ -22,6 +25,15 @@ const error = ref("");
 const report = shallowRef<ReturnType<typeof buildOperations>>();
 const demandView = ref<"table" | "trend">("trend");
 const datasetIds = ref<Record<string, number>>({});
+const detailTab = ref<(typeof TREND_ROWS)[number]["type"]>(TREND_ROWS[0].type);
+const detailPage = ref(1);
+const detailPageSize = ref(10);
+const detailTotal = ref(0);
+const detailRows = ref<ReturnType<typeof buildDetailRows>["rows"]>([]);
+const detailLoading = ref(false);
+const detailError = ref("");
+
+const detailDemand = computed(() => TREND_ROWS.find(item => item.type === detailTab.value)?.demand ?? TREND_ROWS[0].demand);
 
 function lastPeriodOf(current: string) {
   const index = periods.value.indexOf(current);
@@ -29,18 +41,42 @@ function lastPeriodOf(current: string) {
 }
 
 async function resolveDatasets() {
-  if (datasetIds.value.periods && datasetIds.value.buckets && datasetIds.value.top5) return;
+  if (datasetIds.value.periods && datasetIds.value.buckets && datasetIds.value.top5 && datasetIds.value.details) return;
   const attached = await api.listReportDatasets(id);
   const next: Record<string, number> = {};
   for (const item of attached) next[item.name] = item.id;
-  if (!next[DATASET.periods] || !next[DATASET.buckets] || !next[DATASET.top5]) {
+  if (!next[DATASET.periods] || !next[DATASET.buckets] || !next[DATASET.top5] || !next[DATASET.details]) {
     throw new Error("运营一致性数据集未挂接");
   }
   datasetIds.value = {
     periods: next[DATASET.periods],
     buckets: next[DATASET.buckets],
     top5: next[DATASET.top5],
+    details: next[DATASET.details],
   };
+}
+
+async function loadDetails() {
+  if (!applied.value || !datasetIds.value.details || !report.value) return;
+  detailLoading.value = true;
+  detailError.value = "";
+  try {
+    const { rows } = await api.runDataset(datasetIds.value.details, {}, {
+      planning_period_code: applied.value,
+      demand_type: detailDemand.value,
+      page: String(detailPage.value),
+      page_size: String(detailPageSize.value),
+    });
+    const built = buildDetailRows(rows || [], report.value.periods);
+    detailRows.value = built.rows;
+    detailTotal.value = built.total;
+  } catch (e) {
+    detailRows.value = [];
+    detailTotal.value = 0;
+    detailError.value = e instanceof Error ? e.message : "明细加载失败";
+  } finally {
+    detailLoading.value = false;
+  }
 }
 
 async function load(refresh = false) {
@@ -59,6 +95,8 @@ async function load(refresh = false) {
     if (!period.value) {
       report.value = undefined;
       applied.value = "";
+      detailRows.value = [];
+      detailTotal.value = 0;
       return;
     }
     const last = lastPeriodOf(period.value);
@@ -73,12 +111,29 @@ async function load(refresh = false) {
     ]);
     report.value = buildOperations(buckets.rows || [], top5.rows || [], period.value, last);
     applied.value = period.value;
+    detailPage.value = 1;
   } catch (e) {
     error.value = e instanceof Error ? e.message : "报表加载失败";
   } finally {
     loading.value = false;
   }
 }
+
+function onDetailTab(type: (typeof TREND_ROWS)[number]["type"]) {
+  if (detailTab.value === type) return;
+  detailTab.value = type;
+  detailPage.value = 1;
+}
+
+function onDetailPageSize(size: number) {
+  detailPageSize.value = size;
+  detailPage.value = 1;
+}
+
+watch([detailTab, detailPage, detailPageSize, applied], () => {
+  if (applied.value && report.value) loadDetails();
+});
+
 onMounted(() => load());
 </script>
 
@@ -147,6 +202,56 @@ onMounted(() => load());
           :chart="chart"
         />
       </div>
+      <section class="report-box detail-box">
+        <div class="demand-chart-heading">
+          <h3>明细</h3>
+        </div>
+        <nav class="report-tabs" role="tablist" aria-label="明细计划类型">
+          <button
+            v-for="item in TREND_ROWS"
+            :key="item.type"
+            type="button"
+            role="tab"
+            :class="{ active: detailTab === item.type }"
+            :aria-selected="detailTab === item.type"
+            @click="onDetailTab(item.type)"
+          >{{ item.type }}</button>
+        </nav>
+        <p v-if="detailError" class="banner" role="alert">{{ detailError }}</p>
+        <div v-else class="report-scroll detail-scroll" :class="{ 'detail-scroll-y': detailRows.length > 10 }">
+          <table class="weekly-table">
+            <thead>
+              <tr>
+                <th rowspan="2">物料</th>
+                <th rowspan="2">供应单元</th>
+                <th v-if="report.weeks.length" :colspan="report.weeks.length">周次</th>
+                <th v-if="report.months.length" :colspan="report.months.length">月次</th>
+              </tr>
+              <tr><th v-for="item in report.periods" :key="item">{{ item }}</th></tr>
+            </thead>
+            <tbody>
+              <tr v-if="!detailRows.length"><td :colspan="report.periods.length + 2">{{ detailLoading ? "加载中…" : "暂无明细" }}</td></tr>
+              <tr v-for="row in detailRows" :key="row.material + row.supply_unit_code">
+                <td>{{ row.material }}</td>
+                <td>{{ row.supply_unit_code }}</td>
+                <td v-for="(value, i) in row.values" :key="i">{{ numberTextRounded(value) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="detail-pager">
+          <span class="detail-total">共 {{ detailTotal }} 条</span>
+          <n-pagination
+            v-model:page="detailPage"
+            :page-size="detailPageSize"
+            :item-count="detailTotal"
+            :page-slot="5"
+            show-size-picker
+            :page-sizes="PAGE_SIZES"
+            @update:page-size="onDetailPageSize"
+          />
+        </div>
+      </section>
     </template>
     <p v-else-if="!loading" class="report-box">当前没有可展示的期次。</p>
   </PageSpin>
@@ -163,6 +268,16 @@ onMounted(() => load());
 .weekly-table :is(th, td) { min-width: 62px; }
 .weekly-table :is(th, td) { text-align: right; }
 .weekly-table thead tr:first-child th:first-child, .weekly-table tbody td:first-child { text-align: left; min-width: 150px; }
+.detail-box .report-tabs { margin-bottom: 12px; }
+.detail-scroll { margin-top: 4px; height: 424px; overflow-x: scroll; overflow-y: hidden; }
+.detail-scroll-y { overflow-y: scroll; }
+.detail-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
+.detail-scroll::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 6px; }
+.detail-scroll .weekly-table th { padding-block: 4px; height: 32px; }
+.detail-scroll .weekly-table td { height: 35px; line-height: 18px; }
+.detail-pager { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; }
+.detail-total { color: #64748b; font-size: 13px; white-space: nowrap; }
+.detail-pager :deep(.n-pagination) { justify-content: flex-end; }
 
 svg {
   position: absolute;

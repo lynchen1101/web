@@ -1,21 +1,30 @@
--- 运营一致性 · 本期毛需求按物料 TOP5
-with agg as (
+-- 运营一致性 · 本期毛需求按物料 TOP5，日期落入 13W/15M 展望期
+with params as (
   select
-    btrim(material) as material,
-    sum(coalesce(bucket_qty, 0)) as bucket_qty
-  from themetis_data.scp_mrp_planning_details
-  where tenant_id = 100008
-    and workbench_code = 'MASTER_REQUIREMENT_PLANNING'
-    and figure_code = 'SYS_FIG_MRP_DEMAND_TOTAL'
-    and planning_period_code = btrim(cast(:planning_period_code as text))
-    and coalesce(aggregated_type, 'NONE') = 'NONE'
-    and material is not null
-    and btrim(material) <> ''
-    and (
-      btrim(bucket_title) ~ '^W([1-9]|1[0-3])[A-Z]*$'
-      or btrim(bucket_title) ~ '^M([1-9]|1[0-5])$'
-    )
-  group by btrim(material)
+    btrim(cast(:planning_period_code as text)) as current_period,
+    to_date(substr(btrim(cast(:planning_period_code as text)), 3), 'YYYYMMDD') as period_start
+),
+horizon as (
+  select
+    period_start as bucket_from,
+    (date_trunc('month', period_start + 91) + interval '15 month')::date as bucket_to
+  from params
+),
+agg as (
+  select
+    btrim(d.material) as material,
+    sum(coalesce(d.bucket_qty, 0)) as bucket_qty
+  from themetis_data.project_planning_data d
+  cross join params p
+  cross join horizon h
+  where d.tenant_id = 100008
+    and d.planning_period_code = p.current_period
+    and d.demand_type = '毛需求'
+    and d.material is not null
+    and btrim(d.material) <> ''
+    and d.bucket_date >= h.bucket_from
+    and d.bucket_date < h.bucket_to
+  group by btrim(d.material)
 ),
 ranked as (
   select

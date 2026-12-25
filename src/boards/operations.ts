@@ -12,14 +12,20 @@ export type Top5Row = {
   bucket_qty: number
 }
 
-const TREND_ROWS = [
-  { type: '上期S&OP', plan: 'sop', period: 'last' },
-  { type: '本期S&OP', plan: 'sop', period: 'current' },
-  { type: 'MDS', plan: 'mds', period: 'current' },
-  { type: 'MPS', plan: 'mps', period: 'current' },
-  { type: '加工计划', plan: 'mfg', period: 'current' },
-  { type: '物料毛需求', plan: 'gross', period: 'current' },
-  { type: '物料净需求', plan: 'net', period: 'current' },
+export type DetailRow = {
+  material: string
+  supply_unit_code: string
+  values: number[]
+}
+
+export const TREND_ROWS = [
+  { type: '上期S&OP', demand: '上期S&OP' },
+  { type: '本期S&OP', demand: '本期S&OP' },
+  { type: 'MDS', demand: 'MDS' },
+  { type: 'MPS', demand: '主计划MPS' },
+  { type: '加工计划', demand: '加工计划' },
+  { type: '物料毛需求', demand: '毛需求' },
+  { type: '物料净需求', demand: '净需求' },
 ] as const
 
 const categories = (data: string[]) => ({ type: 'category', data })
@@ -32,13 +38,45 @@ function spark(values: number[]) {
   return values.map((v, i) => `${80 * i / Math.max(1, values.length - 1)},${28 - (v - min) / range * 24}`).join(' ')
 }
 
-function num(value: unknown) {
-  const n = Number(value)
-  return Number.isFinite(n) ? n : 0
-}
-
 function text(value: unknown) {
   return String(value ?? '').trim()
+}
+
+function addDays(iso: string, days: number) {
+  const date = new Date(`${iso}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
+function monthStart(iso: string) {
+  return `${iso.slice(0, 7)}-01`
+}
+
+function addMonths(iso: string, months: number) {
+  const date = new Date(`${monthStart(iso)}T00:00:00Z`)
+  date.setUTCMonth(date.getUTCMonth() + months)
+  return date.toISOString().slice(0, 10)
+}
+
+export function periodStart(period: string) {
+  const matched = period.trim().match(/^W-(\d{8})$/)
+  if (!matched) return ''
+  const raw = matched[1]
+  return `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`
+}
+
+export function periodBuckets(period: string) {
+  const start = periodStart(period)
+  const weeks: string[] = []
+  if (!start) return { weeks, months: [] as string[], periods: [] as string[] }
+  for (let i = 1; i <= 13; i++) {
+    const from = addDays(start, (i - 1) * 7)
+    const last = addDays(start, i * 7 - 1)
+    if (from.slice(0, 7) !== last.slice(0, 7)) weeks.push(`W${i}A`, `W${i}B`)
+    else weeks.push(`W${i}`)
+  }
+  const months = Array.from({ length: 15 }, (_, i) => `M${i + 1}`)
+  return { weeks, months, periods: [...weeks, ...months] }
 }
 
 export function bucketColumns(titles: Iterable<string>) {
@@ -85,18 +123,19 @@ export function buildOperations(
     bucket_title: text(row.bucket_title),
     bucket_qty: roundQty(row.bucket_qty),
   }))
-  const { weeks, months, periods } = bucketColumns(rows.map(row => row.bucket_title))
+  const generated = periodBuckets(currentPeriod)
+  const { weeks, months, periods } = generated.periods.length ? generated : bucketColumns(rows.map(row => row.bucket_title))
   const weeklyRows = TREND_ROWS.map(item => ({
     type: item.type,
-    values: seriesOf(rows, item.plan, item.period === 'last' ? lastPeriod : currentPeriod, periods),
+    values: seriesOf(rows, item.demand, currentPeriod, periods),
   }))
   const byType = Object.fromEntries(weeklyRows.map(row => [row.type, row.values]))
   const gross = byType['物料毛需求']
   const net = byType['物料净需求']
   const sop = byType['本期S&OP']
   const mps = byType['MPS']
-  const grossLast = seriesOf(rows, 'gross', lastPeriod, periods)
-  const netLast = seriesOf(rows, 'net', lastPeriod, periods)
+  const grossLast = seriesOf(rows, '毛需求', lastPeriod, periods)
+  const netLast = seriesOf(rows, '净需求', lastPeriod, periods)
   const grossTotal = sum(gross)
   const netTotal = sum(net)
   const sopTotal = sum(sop)
@@ -150,13 +189,35 @@ export function buildOperations(
   return { weeks, months, periods, charts, kpis, weeklyChart, weeklyRows }
 }
 
+export function buildDetailRows(rows: Record<string, unknown>[], columns: string[]) {
+  const grouped = new Map<string, DetailRow>()
+  let total = 0
+  for (const row of rows) {
+    const material = text(row.material)
+    const supply = text(row.supply_unit_code)
+    if (!material) continue
+    total = Number(row.total_count) || total
+    const key = `${material}\t${supply}`
+    let item = grouped.get(key)
+    if (!item) {
+      item = { material, supply_unit_code: supply, values: columns.map(() => 0) }
+      grouped.set(key, item)
+    }
+    const index = columns.indexOf(text(row.bucket_title))
+    if (index >= 0) item.values[index] += roundQty(row.bucket_qty)
+  }
+  return { rows: [...grouped.values()], total }
+}
+
 function assertHeaderRules() {
   const plain = bucketColumns(['W1', 'M1', 'D1'])
   if (plain.weeks.join() !== Array.from({ length: 13 }, (_, i) => `W${i + 1}`).join()) throw new Error('week headers')
   if (plain.months.join() !== Array.from({ length: 15 }, (_, i) => `M${i + 1}`).join()) throw new Error('month headers')
   const split = bucketColumns(['W5A', 'W5B', 'W5'])
   if (!split.weeks.includes('W5A') || !split.weeks.includes('W5B') || split.weeks.includes('W4A')) throw new Error('A/B headers')
-  const empty = seriesOf([], 'gross', 'W-1', ['W1', 'M1'])
-  if (empty[0] !== 0 || empty[1] !== 0) throw new Error('missing bucket defaults to 0')
+  const generated = periodBuckets('W-20261221')
+  if (periodStart('W-20261221') !== '2026-12-21') throw new Error('period start')
+  if (!generated.weeks.includes('W2A') || !generated.weeks.includes('W2B') || generated.weeks.includes('W2')) throw new Error('cross month A/B')
+  if (generated.months.join() !== Array.from({ length: 15 }, (_, i) => `M${i + 1}`).join()) throw new Error('generated months')
 }
 assertHeaderRules()

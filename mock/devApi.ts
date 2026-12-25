@@ -347,23 +347,37 @@ function createState() {
     if (dataset.name === 'ops_consistency_periods') {
       return {
         columns: ['planning_period_code'],
-        rows: [{ planning_period_code: 'W-20261214' }, { planning_period_code: 'W-20261207' }],
+        rows: [{ planning_period_code: 'W-20261221' }, { planning_period_code: 'W-20261207' }],
         truncated: false,
       }
     }
     if (dataset.name === 'ops_consistency_buckets') {
-      const current = String(body?.planning_period_code || query.get('planning_period_code') || 'W-20261214')
+      const current = String(body?.planning_period_code || query.get('planning_period_code') || 'W-20261221')
       const last = String(body?.last_planning_period_code || query.get('last_planning_period_code') || '')
-      const titles = [...Array.from({ length: 13 }, (_, i) => `W${i + 1}`), ...Array.from({ length: 15 }, (_, i) => `M${i + 1}`)]
+      const titles = ['W1', 'W2A', 'W2B', ...Array.from({ length: 11 }, (_, i) => `W${i + 3}`), ...Array.from({ length: 15 }, (_, i) => `M${i + 1}`)]
       const rows: Record<string, unknown>[] = []
       for (const period of [current, last].filter(Boolean)) {
-        for (const plan of ['sop', 'mds', 'mps', 'mfg', 'gross', 'net']) {
+        for (const plan of ['上期S&OP', '本期S&OP', 'MDS', '主计划MPS', '加工计划', '毛需求', '净需求']) {
           titles.forEach((bucket_title, i) => {
             rows.push({ plan_type: plan, planning_period_code: period, bucket_title, bucket_qty: 1000 + i * 10 + (period === last ? -50 : 0) })
           })
         }
       }
       return { columns: ['plan_type', 'planning_period_code', 'bucket_title', 'bucket_qty'], rows, truncated: false }
+    }
+    if (dataset.name === 'ops_consistency_details') {
+      const titles = ['W1', 'W2A', 'W2B', ...Array.from({ length: 11 }, (_, i) => `W${i + 3}`), ...Array.from({ length: 15 }, (_, i) => `M${i + 1}`)]
+      const page = Math.max(1, Number(body?.page || query.get('page') || 1))
+      const size = Number(body?.page_size || query.get('page_size') || 10)
+      const all = Array.from({ length: 23 }, (_, i) => ({ material: `M${i + 1}`, supply_unit_code: '1000-FP' }))
+      const slice = all.slice((page - 1) * size, page * size)
+      const rows = slice.flatMap(item => titles.map((bucket_title, i) => ({
+        ...item,
+        bucket_title,
+        bucket_qty: 100 + i,
+        total_count: all.length,
+      })))
+      return { columns: ['material', 'supply_unit_code', 'bucket_title', 'bucket_qty', 'total_count'], rows, truncated: false }
     }
     if (dataset.name === 'ops_consistency_gross_top5') {
       return {

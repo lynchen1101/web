@@ -22,6 +22,7 @@ const DEFS = [
   { key: "periods", name: "ops_consistency_periods", sql: loadSql("ops-consistency-periods.sql") },
   { key: "buckets", name: "ops_consistency_buckets", sql: loadSql("ops-consistency-buckets.sql") },
   { key: "top5", name: "ops_consistency_gross_top5", sql: loadSql("ops-consistency-gross-top5.sql") },
+  { key: "details", name: "ops_consistency_details", sql: loadSql("ops-consistency-details.sql") },
 ];
 
 async function listDatasets() {
