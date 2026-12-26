@@ -80,6 +80,22 @@ export interface AskClarification {
   name?: string
 }
 
+export interface AskCandidateTable {
+  schema?: string
+  name?: string
+  comment?: string
+  score?: number
+  matchedColumns?: Array<{ name?: string; comment?: string }>
+  [key: string]: unknown
+}
+
+export interface AskToolError {
+  tool: string
+  code: string
+  message: string
+  retryable?: boolean
+}
+
 export interface AskHistoryItem {
   role: 'user' | 'assistant'
   text: string
@@ -104,6 +120,8 @@ export interface AskRequestPayload {
   tenantId?: string
   confirmSql?: boolean
   sql?: string
+  previewId?: string
+  semanticVersion?: string
 }
 
 export interface AskAnswer {
@@ -111,11 +129,22 @@ export interface AskAnswer {
   question: string
   matched: boolean
   conclusion: string
+  kind?: string
+  runtime?: string
+  agent?: string
   conversationId?: string
   needsClarification?: boolean
   needsSqlConfirm?: boolean
+  needsExploration?: boolean
+  explorationAvailable?: boolean
+  missingFields?: string[]
+  candidates?: AskCandidateTable[]
+  toolErrors?: AskToolError[]
+  requestId?: string
+  resolvedQuestion?: string
   fromDocuments?: boolean
   relatedDocuments?: Array<{ id: string; title: string; tags?: string; snippet?: string }>
+  sqlExamples?: Array<{ id?: string; question: string; sql: string; score?: number }>
   datasourceId?: number
   clarifications?: AskClarification[]
   selectedTable?: { schema?: string; name?: string }
@@ -125,6 +154,7 @@ export interface AskAnswer {
   certified?: boolean
   caveats?: string[]
   sql?: string
+  previewId?: string
   columns?: string[]
   rows?: Record<string, unknown>[]
   rowCount?: number
@@ -132,6 +162,7 @@ export interface AskAnswer {
   llmEnabled?: boolean
   metric?: AskMetric
   suggestions?: AskMetric[]
+  sampleQuestions?: string[]
   semanticVersion?: string
   metricId?: string
   exampleId?: string
@@ -179,6 +210,7 @@ export interface AskEvalRun {
   id: string
   startedAt?: string
   finishedAt?: string | null
+  running?: boolean
   total: number
   passed: number
   cases?: Array<{
@@ -190,6 +222,11 @@ export interface AskEvalRun {
     period?: string
     queryId?: string
     reason?: string
+    kind?: string
+    runtime?: string
+    sqlSafe?: boolean
+    needsClarification?: boolean
+    needsSqlConfirm?: boolean
   }>
 }
 

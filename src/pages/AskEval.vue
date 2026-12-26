@@ -30,8 +30,18 @@ async function run() {
   running.value = true
   error.value = ''
   try {
-    current.value = await api.runAskEval()
+    const started = await api.startAskEval()
+    current.value = started
+    for (let i = 0; i < 300; i += 1) {
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      const state = await api.getAskEvalRun(started.id)
+      current.value = state
+      if (state.finishedAt) break
+    }
     runs.value = await api.listAskEvalRuns()
+    if (current.value && !current.value.finishedAt) {
+      error.value = '评测仍在后台运行，请稍后刷新查看'
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : '评测失败'
   } finally {

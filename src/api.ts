@@ -32,7 +32,28 @@ import type {
   Template,
 } from './types'
 
-function readBody(text: string): { message?: string } | null {
+interface ApiErrorBody {
+  message?: string
+  errorCode?: string
+  retryable?: boolean
+  requestId?: string
+}
+
+export class ApiError extends Error {
+  errorCode?: string
+  retryable?: boolean
+  requestId?: string
+
+  constructor(message: string, body?: ApiErrorBody | null) {
+    super(message)
+    this.name = 'ApiError'
+    this.errorCode = body?.errorCode
+    this.retryable = body?.retryable
+    this.requestId = body?.requestId
+  }
+}
+
+function readBody(text: string): ApiErrorBody | null {
   if (!text) return null
   try {
     return JSON.parse(text)
@@ -58,7 +79,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const text = await response.text()
   const body = readBody(text)
   if (!response.ok) {
-    throw new Error(body?.message || response.statusText || '请求失败')
+    throw new ApiError(body?.message || response.statusText || '请求失败', body)
   }
   return body as T
 }
@@ -150,7 +171,7 @@ export const api = {
     const decoder = new TextDecoder()
     let buffer = ''
     let answer: AskAnswer | null = null
-    let streamError = ''
+    let streamError: ApiErrorBody | null = null
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
@@ -164,10 +185,10 @@ export const api = {
         const data = JSON.parse(dataLine)
         if (event === 'stage' && onStage) onStage(data)
         if (event === 'result') answer = data as AskAnswer
-        if (event === 'error') streamError = data?.message || '问数失败'
+        if (event === 'error') streamError = { ...(data || {}), message: data?.message || '问数失败' }
       }
     }
-    if (streamError) throw new Error(streamError)
+    if (streamError) throw new ApiError(streamError.message || '问数失败', streamError)
     if (!answer) throw new Error('问数超时，请再试一次')
     return answer
   },
@@ -187,6 +208,7 @@ export const api = {
   listAskEvalRuns: () => request<AskEvalRun[]>('/api/ask/eval/runs'),
   getAskEvalRun: (id: string) => request<AskEvalRun>(`/api/ask/eval/runs/${encodeURIComponent(id)}`),
   runAskEval: () => request<AskEvalRun>('/api/ask/eval/run', { method: 'POST' }),
+  startAskEval: () => request<AskEvalRun>('/api/ask/eval/run-async', { method: 'POST' }),
   listAskDocuments: () => request<AskDocument[]>('/api/ask/documents'),
   saveAskDocument: (payload: Partial<AskDocument> & { title: string; content: string }) =>
     payload.id
@@ -278,7 +300,7 @@ export async function downloadReport(id: number, kind: 'excel' | 'pdf' = 'excel'
   })
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
-    throw new Error(body.message || '导出失败')
+    throw new ApiError(body.message || '导出失败', body)
   }
   const blob = await response.blob()
   const header = response.headers.get('Content-Disposition') || ''

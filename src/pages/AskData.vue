@@ -7,12 +7,12 @@ import { renderAskMarkdown } from '../askMarkdown'
 import AskChart from '../components/AskChart.vue'
 import type {
   AskAnswer,
+  AskCandidateTable,
   AskClarification,
   AskConversationSummary,
   AskFavorite,
   AskHistoryItem,
   AskMetric,
-  Datasource,
 } from '../types'
 
 type ChatItem = {
@@ -28,12 +28,27 @@ type ChatItem = {
 
 const router = useRouter()
 const catalog = ref<{ metrics: AskMetric[]; description?: string; semanticVersion?: string; version?: string; defaultTenant?: string; defaultDatasourceId?: number }>({ metrics: [] })
-const datasources = ref<Datasource[]>([])
-const datasourceId = ref<number | undefined>(undefined)
-const tenantId = ref('100008')
 const question = ref('')
 const loading = ref(false)
-const progress = ref('正在解析问题并查询…')
+const progress = ref('正在锁定数据源、租户和语义版本')
+const currentStage = ref('connect')
+const pipeline = [
+  { id: 'connect', label: '连接' },
+  { id: 'understand', label: '理解' },
+  { id: 'plan', label: '规划' },
+  { id: 'execute', label: '执行' },
+  { id: 'review', label: '复核' },
+  { id: 'reuse', label: '复用' },
+]
+const stageAlias: Record<string, string> = {
+  match: 'understand',
+  docs: 'understand',
+  link: 'understand',
+  query: 'execute',
+  explore: 'execute',
+  confirm: 'review',
+  clarify: 'review',
+}
 const messages = ref<ChatItem[]>([])
 const listEl = ref<HTMLElement | null>(null)
 const conversationId = ref(sessionStorage.getItem('report-studio:ask-conversation') || newConversationId())
@@ -43,15 +58,17 @@ const favorites = ref<AskFavorite[]>([])
 const samples = computed(() =>
   catalog.value.metrics.flatMap(metric => metric.sampleQuestions || []).slice(0, 8),
 )
+const defaultScope = computed(() => {
+  const parts: string[] = []
+  if (catalog.value.defaultDatasourceId) parts.push(`数据源 #${catalog.value.defaultDatasourceId}`)
+  if (catalog.value.defaultTenant) parts.push(`租户 ${catalog.value.defaultTenant}`)
+  return parts.length ? parts.join(' · ') : '服务端默认范围'
+})
 
 onMounted(async () => {
   sessionStorage.setItem('report-studio:ask-conversation', conversationId.value)
   try {
     catalog.value = await api.askCatalog()
-    tenantId.value = catalog.value.defaultTenant || '100008'
-    datasourceId.value = catalog.value.defaultDatasourceId
-    datasources.value = await api.listDatasources()
-    if (!datasourceId.value && datasources.value[0]) datasourceId.value = datasources.value[0].id
   } catch (error) {
     messages.value.push({
       role: 'assistant',
@@ -138,13 +155,41 @@ function tableOf(answer?: AskAnswer) {
   return matched?.[1]
 }
 
+function candidateTitle(candidate: AskCandidateTable) {
+  if (candidate.schema && candidate.name) return `${candidate.schema}.${candidate.name}`
+  return candidate.name || candidate.schema || ''
+}
+
+function candidateSubtitle(candidate: AskCandidateTable) {
+  const columns = (candidate.matchedColumns || [])
+    .map(column => column.name)
+    .filter((name): name is string => Boolean(name))
+    .slice(0, 3)
+  if (candidate.comment && columns.length) return `${candidate.comment} · ${columns.join('、')}`
+  if (columns.length) return `匹配字段 ${columns.join('、')}`
+  return candidate.comment || ''
+}
+
+async function chooseTable(item: ChatItem, candidate: AskCandidateTable) {
+  const schema = candidate.schema
+  const name = candidate.name
+  if (!schema || !name) return
+  const title = `${schema}.${name}`
+  await ask(
+    title,
+    { type: 'table', id: title, title, subtitle: candidateSubtitle(candidate), schema, name },
+    item.answer?.question || item.pendingQuestion || item.text,
+  )
+}
+
 async function ask(text?: string, clarification?: AskClarification, pendingQuestion?: string) {
   const q = (pendingQuestion ?? text ?? question.value).trim()
   if (!q || loading.value) return
   if (!clarification) question.value = ''
   messages.value.push({ role: 'user', text: clarification ? `选择：${clarification.title}` : q })
   loading.value = true
-  progress.value = '正在匹配已发布口径'
+  currentStage.value = 'connect'
+  progress.value = '正在锁定数据源、租户和语义版本'
   await scrollBottom()
   try {
     const answer = await api.askDataStream(
@@ -155,10 +200,9 @@ async function ask(text?: string, clarification?: AskClarification, pendingQuest
         clarification: clarification
           ? { type: clarification.type, id: clarification.id, schema: clarification.schema, name: clarification.name }
           : undefined,
-        datasourceId: datasourceId.value,
-        tenantId: tenantId.value,
       },
       stage => {
+        currentStage.value = stageAlias[stage.stage] || stage.stage || currentStage.value
         progress.value = stage.message || progress.value
       },
     )
@@ -198,6 +242,7 @@ async function confirmSql(item: ChatItem) {
   if (item.answer) item.answer.needsSqlConfirm = false
   messages.value.push({ role: 'user', text: '确认执行探索 SQL' })
   loading.value = true
+  currentStage.value = 'execute'
   progress.value = '正在执行已确认的探索 SQL'
   await scrollBottom()
   try {
@@ -206,12 +251,13 @@ async function confirmSql(item: ChatItem) {
         question: pending,
         conversationId: conversationId.value,
         history: historyPayload().slice(0, -1),
-        datasourceId: datasourceId.value,
-        tenantId: tenantId.value,
         confirmSql: true,
         sql,
+        previewId: item.answer?.previewId,
+        semanticVersion: item.answer?.semanticVersion,
       },
       stage => {
+        currentStage.value = stageAlias[stage.stage] || stage.stage || currentStage.value
         progress.value = stage.message || progress.value
       },
     )
@@ -283,6 +329,10 @@ function cell(value: unknown) {
   if (value == null || value === '') return '—'
   return String(value)
 }
+
+function stageIndex(id: string) {
+  return pipeline.findIndex(item => item.id === id)
+}
 </script>
 
 <template>
@@ -323,14 +373,7 @@ function cell(value: unknown) {
           <p>用业务语言提问。能对上已发布口径时按指标查询；对不上时按数据源元数据生成只读 SQL。当前版本 {{ catalog.semanticVersion || catalog.version || '—' }}</p>
         </div>
         <div class="ask-scope">
-          <label>数据源
-            <select v-model.number="datasourceId">
-              <option v-for="item in datasources" :key="item.id" :value="item.id">{{ item.name }}</option>
-            </select>
-          </label>
-          <label>租户
-            <input v-model="tenantId" maxlength="32" />
-          </label>
+          <span class="ask-scope-note" title="数据源和租户由服务端默认配置决定">默认范围：{{ defaultScope }}</span>
           <button type="button" class="ask-reset" @click="resetConversation">新会话</button>
         </div>
       </header>
@@ -349,6 +392,18 @@ function cell(value: unknown) {
               <b>相关文档</b>
               <p v-for="doc in item.answer.relatedDocuments" :key="doc.id">{{ doc.title }}{{ doc.snippet ? '：' + doc.snippet : '' }}</p>
             </div>
+            <div v-if="item.answer?.sqlExamples?.length" class="ask-docs">
+              <b>已确认样例</b>
+              <p v-for="example in item.answer.sqlExamples" :key="example.id || example.question">{{ example.question }}</p>
+            </div>
+            <details v-if="item.answer?.toolErrors?.length" class="ask-sql">
+              <summary>工具调用诊断（{{ item.answer.toolErrors.length }}）</summary>
+              <ul class="ask-caveats">
+                <li v-for="(error, errorIndex) in item.answer.toolErrors" :key="error.code + errorIndex">
+                  {{ error.tool }} · {{ error.code }} · {{ error.message }}
+                </li>
+              </ul>
+            </details>
             <div v-if="showSqlConfirm(item, index)" class="ask-confirm">
               <p>已生成探索性只读 SQL，确认后才会查询。</p>
               <pre>{{ item.answer?.sql }}</pre>
@@ -357,15 +412,37 @@ function cell(value: unknown) {
                 <button type="button" @click="cancelSql(item)">取消</button>
               </div>
             </div>
-            <div v-if="item.answer?.needsClarification && item.answer.clarifications?.length" class="ask-clarify">
+            <div
+              v-if="item.answer?.needsClarification && (item.answer.clarifications?.length || item.answer.missingFields?.length)"
+              class="ask-clarify"
+            >
+              <p v-if="item.answer.missingFields?.length">
+                请补充：{{ item.answer.missingFields.join('、') }}
+              </p>
               <button
-                v-for="option in item.answer.clarifications"
+                v-for="option in item.answer.clarifications || []"
                 :key="option.type + option.id"
                 type="button"
                 @click="choose(item, option)"
               >
                 <b>{{ option.title }}</b>
                 <small v-if="option.subtitle">{{ option.subtitle }}</small>
+              </button>
+            </div>
+            <div
+              v-if="item.answer?.candidates?.length && !item.answer?.clarifications?.length"
+              class="ask-clarify"
+            >
+              <p>候选表，可直接选择后继续查询：</p>
+              <button
+                v-for="(candidate, candidateIndex) in item.answer.candidates"
+                :key="candidateTitle(candidate) + candidateIndex"
+                v-show="candidateTitle(candidate)"
+                type="button"
+                @click="chooseTable(item, candidate)"
+              >
+                <b>{{ candidateTitle(candidate) }}</b>
+                <small v-if="candidateSubtitle(candidate)">{{ candidateSubtitle(candidate) }}</small>
               </button>
             </div>
             <template v-if="(item.answer?.matched || item.answer?.sql) && !showSqlConfirm(item, index) && !item.answer?.fromDocuments">
@@ -375,6 +452,7 @@ function cell(value: unknown) {
                 <div><dt>期次 / 租户</dt><dd>{{ item.answer.period || '按日期范围' }} / {{ item.answer.tenantId }}</dd></div>
                 <div><dt>语义版本</dt><dd>{{ item.answer.semanticVersion || '—' }} / {{ item.answer.metricId || item.answer.metric?.id || 'explore' }}{{ item.answer.exampleId ? ' · ' + item.answer.exampleId : '' }}</dd></div>
                 <div><dt>queryId</dt><dd>{{ item.answer.queryId }}</dd></div>
+                <div v-if="item.answer.requestId"><dt>requestId</dt><dd>{{ item.answer.requestId }}</dd></div>
               </dl>
               <div v-if="chartModel(item)" class="ask-chart-bar">
                 <button type="button" :class="{ active: item.chartKind === 'bar' }" @click="item.chartKind = 'bar'">柱状图</button>
@@ -423,7 +501,18 @@ function cell(value: unknown) {
             </div>
           </div>
         </article>
-        <p v-if="loading" class="ask-loading">{{ progress }}</p>
+        <div v-if="loading" class="ask-progress">
+          <ol class="ask-pipeline">
+            <li
+              v-for="item in pipeline"
+              :key="item.id"
+              :class="{ active: item.id === currentStage, done: stageIndex(item.id) < stageIndex(currentStage) }"
+            >
+              {{ item.label }}
+            </li>
+          </ol>
+          <p class="ask-loading">{{ progress }}</p>
+        </div>
       </div>
       <form class="ask-composer" @submit.prevent="ask()">
         <input v-model="question" maxlength="200" placeholder="例如：本期物料计划准确率是多少？也可以继续追问“按组织拆开”" />
@@ -464,9 +553,8 @@ function cell(value: unknown) {
 .ask-head h1 { margin:0; font-size:22px; color:var(--color-heading); }
 .ask-head p, .ask-side p { margin:6px 0 0; color:var(--color-muted-foreground); }
 .ask-reset, .ask-history-head button, .ask-chart-bar button, .ask-actions button { height:32px; padding:0 12px; border:1px solid var(--color-border); border-radius:8px; background:#fff; cursor:pointer; }
-.ask-scope { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; }
-.ask-scope label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--color-muted-foreground); }
-.ask-scope select, .ask-scope input { height:32px; padding:0 8px; border:1px solid var(--color-border); border-radius:8px; background:#fff; }
+.ask-scope { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:flex-end; }
+.ask-scope-note { font-size:12px; color:var(--color-muted-foreground); }
 .ask-docs, .ask-confirm { margin-top:12px; }
 .ask-docs p, .ask-confirm p { margin:6px 0 0; color:var(--color-muted-foreground); }
 .ask-confirm pre { margin:8px 0 0; padding:10px; overflow:auto; background:#0f172a; color:#e2e8f0; border-radius:8px; font-size:12px; }
@@ -489,6 +577,7 @@ function cell(value: unknown) {
 .ask-md :deep(table) { width:100%; border-collapse:collapse; margin-top:8px; font-size:12px; }
 .ask-md :deep(th), .ask-md :deep(td) { padding:6px 8px; border-bottom:1px solid var(--color-border); text-align:left; }
 .ask-clarify { display:grid; gap:8px; margin-top:12px; }
+.ask-clarify p { margin:0; color:var(--color-muted-foreground); font-size:12px; }
 .ask-clarify button { display:flex; flex-direction:column; gap:4px; padding:10px; border-radius:10px; text-align:left; }
 .ask-clarify small { color:var(--color-muted-foreground); }
 .ask-meta { display:grid; gap:6px; margin:12px 0 0; }
@@ -504,7 +593,12 @@ th { background:var(--color-muted); }
 .ask-caveats, .ask-note { margin:10px 0 0; color:var(--color-muted-foreground); }
 .ask-sql { margin-top:10px; }
 .ask-sql pre { margin:8px 0 0; padding:10px; overflow:auto; background:#0f172a; color:#e2e8f0; border-radius:8px; font-family:var(--font-mono); font-size:12px; }
-.ask-loading { color:var(--color-muted-foreground); }
+.ask-progress { display:flex; flex-direction:column; gap:8px; }
+.ask-pipeline { display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none; }
+.ask-pipeline li { padding:4px 8px; border:1px solid var(--color-border); border-radius:999px; color:var(--color-muted-foreground); font-size:12px; }
+.ask-pipeline li.done { border-color:var(--color-primary); color:var(--color-primary); }
+.ask-pipeline li.active { background:var(--color-primary); border-color:var(--color-primary); color:#fff; }
+.ask-loading { color:var(--color-muted-foreground); margin:0; }
 .ask-composer { display:flex; gap:8px; }
 .ask-composer input { flex:1; height:40px; padding:0 12px; border:1px solid var(--color-border-strong); border-radius:8px; }
 .ask-composer button { height:40px; padding:0 16px; border:0; border-radius:8px; background:var(--color-primary); color:#fff; }
