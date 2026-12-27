@@ -84,6 +84,8 @@ export function useDemandFulfill(opts: {
     headEmpty.value = true
     kpiDisplay.value = null
     metaText.value = ''
+    periodHint.value = ''
+    chartMeta.value = ''
     tableRows.value = []
     disposeChart()
   }

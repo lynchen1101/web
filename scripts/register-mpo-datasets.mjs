@@ -1,5 +1,5 @@
 /**
- * 在 report-studio 注册 9 个运营看板数据集（除急单外主数据均查 themetis_data；急单为 themetis_report board）。
+ * 在 report-studio 注册 9 个运营看板数据集（主数据均查 themetis_data）。
  * 用法：report-studio 已启动于 8086；node scripts/register-mpo-datasets.mjs
  */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -8,24 +8,6 @@ import { fileURLToPath } from "node:url";
 
 const BASE = process.env.REPORT_STUDIO_URL || "http://127.0.0.1:8086";
 const outDir = dirname(fileURLToPath(import.meta.url));
-
-const BOARD_SELECT = (table) => `select
-  grain,
-  series_key,
-  bucket_key,
-  sort_no,
-  metric_num,
-  metric_num2,
-  metric_text,
-  attrs::text as attrs
-from themetis_report.${table}
-where filter_start_date <= cast(:end_date as date)
-  and filter_end_date >= cast(:start_date as date)
-  and (
-    cast(:organization_code as text) is null
-    or organization_code = cast(:organization_code as text)
-  )
-order by grain, sort_no, bucket_key, series_key`;
 
 function loadSql(file) {
   return readFileSync(join(outDir, "sql", file), "utf8")
@@ -54,6 +36,7 @@ const COMMIT_ORGS_SQL = loadSql("mpo_commit_achieve_rate-orgs-dataset.sql");
 const MANUAL_RP_SQL = loadSql("mpo_manual_rp-dataset.sql");
 const MANUAL_RP_ORGS_SQL = loadSql("mpo_manual_rp-orgs-dataset.sql");
 const MANUAL_RP_PERIODS_SQL = loadSql("mpo_manual_rp-periods-dataset.sql");
+const URGENT_SQL = loadSql("mpo_urgent_qty-dataset.sql");
 
 const DEFS = [
   {
@@ -92,7 +75,7 @@ const DEFS = [
     fixedId: 9
   },
   { key: "call_orgs", name: "jit_call_release_rate_orgs", sql: CALL_ORGS_SQL },
-  { key: "urgent", name: "mpo_urgent_qty", sql: BOARD_SELECT("mpo_urgent_qty") },
+  { key: "urgent", name: "mpo_urgent_qty", sql: URGENT_SQL, fixedId: 10 },
   {
     key: "wave",
     name: "mrp_plan_wave_rate",

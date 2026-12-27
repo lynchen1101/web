@@ -1,4 +1,6 @@
 -- 物料需求满足率：L3 柱图 + head（参数 month_key = 2026-10|11|12）
+-- RECEIVE ← mrp_material_receive_detail_t（figure_code/source_code = RECEIVE）
+-- MRP_ADJ ← mrp_demand_plan_qty_adj_detail（figure_code/source_code = MRP_ADJ）
 with params as (
   select
     coalesce(nullif(btrim(cast(:month_key as text)), ''), '2026-12') as month_key,
@@ -24,7 +26,28 @@ picked_window as (
   cross join params p
   where w.month_key = p.month_key
 ),
-raw as (
+recv as (
+  select
+    null::text as planning_period_code,
+    btrim(organization_code) as organization_code,
+    btrim(material) as material,
+    btrim(coalesce(material_category_lv3, material_category_lv2, material_category_lv1, '')) as l3,
+    left(cast(coalesce(week_start_date, transaction_date) as text), 10)::date as week_day,
+    coalesce(bucket_qty, 0)::numeric as qty,
+    'RECEIVE'::text as source_code,
+    null::date as period_start
+  from themetis_data.mrp_material_receive_detail_t d
+  cross join params p
+  cross join picked_window w
+  where material is not null
+    and btrim(material) <> ''
+    and upper(btrim(coalesce(figure_code, ''))) = 'RECEIVE'
+    and upper(btrim(coalesce(source_code, ''))) = 'RECEIVE'
+    and left(cast(coalesce(week_start_date, transaction_date) as text), 10)::date between w.win_start and w.win_end
+    and (p.org_code is null or btrim(organization_code) = p.org_code)
+    and (not p.demo_only or material like 'FUL-DEMO-%')
+),
+adj as (
   select
     btrim(planning_period_code) as planning_period_code,
     btrim(organization_code) as organization_code,
@@ -32,7 +55,7 @@ raw as (
     btrim(coalesce(material_category_lv3, material_category_lv2, material_category_lv1, '')) as l3,
     left(cast(coalesce(week_start, bucket_from_date) as text), 10)::date as week_day,
     coalesce(org_bucket_qty, 0)::numeric as qty,
-    upper(btrim(coalesce(source_code, ''))) as source_code,
+    'MRP_ADJ'::text as source_code,
     to_date(substring(lower(btrim(planning_period_code)) from '([0-9]{8})$'), 'YYYYMMDD') as period_start
   from themetis_data.mrp_demand_plan_qty_adj_detail d
   cross join params p
@@ -41,9 +64,16 @@ raw as (
     and btrim(planning_period_code) <> ''
     and material is not null
     and btrim(material) <> ''
+    and upper(btrim(coalesce(figure_code, ''))) = 'MRP_ADJ'
+    and upper(btrim(coalesce(source_code, ''))) = 'MRP_ADJ'
     and left(cast(coalesce(week_start, bucket_from_date) as text), 10)::date between w.win_start and w.win_end
     and (p.org_code is null or btrim(organization_code) = p.org_code)
     and (not p.demo_only or material like 'FUL-DEMO-%')
+),
+raw as (
+  select * from recv
+  union all
+  select * from adj
 ),
 scoped as (
   select * from raw where week_day is not null
@@ -62,7 +92,8 @@ period_bounds as (
   select
     (select planning_period_code from periods where ord = 1) as first_period,
     (select planning_period_code from periods order by ord desc limit 1) as last_period,
-    (select period_start from periods where ord = 1) as first_start
+    (select period_start from periods where ord = 1) as first_start,
+    (select period_start from periods order by ord desc limit 1) as last_start
 ),
 mat_l3 as (
   select
@@ -106,7 +137,9 @@ numer as (
   from scoped s
   cross join period_bounds pb
   where s.source_code = 'RECEIVE'
-    and lower(s.planning_period_code) = lower(pb.last_period)
+    and pb.last_start is not null
+    and s.week_day >= pb.last_start
+    and s.week_day < (pb.last_start + 7)
   group by s.organization_code, s.material
 ),
 mat_rates as (

@@ -21,7 +21,7 @@ export const FULFILL_RULES = [
   '满足率 = min(分子 ÷ 分母, 100%)；L3/整体取各料号满足率的算术平均',
   '固定窗口：10月 2026-09-28–2026-10-26；11月 2026-11-02–2026-11-23；12月 2026-11-30–2026-12-28。分母 < 5,000 的料号不纳入计算',
   '预测与桶汇总字段：org_bucket_qty',
-  '数据源：themetis_data.mrp_demand_plan_qty_adj_detail',
+  '数据源：RECEIVE 取 themetis_data.mrp_material_receive_detail_t；MRP_ADJ 取 themetis_data.mrp_demand_plan_qty_adj_detail',
 ] as const
 
 const MIN_DENOM = 5000

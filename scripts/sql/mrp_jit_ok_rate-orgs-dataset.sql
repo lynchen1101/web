@@ -6,4 +6,5 @@ where planning_period_code is not null
   and lower(btrim(planning_period_code)) = lower(btrim(cast(:planning_period_code as text)))
   and organization_code is not null
   and btrim(organization_code) <> ''
+  and figure_code in ('DUN-DAY', 'DUN-TIME')
 order by 1
