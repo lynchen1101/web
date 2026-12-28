@@ -26,6 +26,11 @@ with scoped as (
       or cast(:organization_code as text) = ''
       or organization_code = cast(:organization_code as text)
     )
+    and (
+      cast(:source_code as text) is null
+      or cast(:source_code as text) = ''
+      or source_code = cast(:source_code as text)
+    )
 ),
 material_jit_period as (
   select

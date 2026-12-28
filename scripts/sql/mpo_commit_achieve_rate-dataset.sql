@@ -1,4 +1,4 @@
--- 物料承诺达成率：周桶柱图 + TOP4 LV1 + head（SQL 聚合）
+-- 物料承诺达成率：周桶柱图 + head（SQL 聚合）
 with params as (
   select
     cast(:start_date as date) as start_d,
@@ -14,7 +14,6 @@ scoped as (
   select
     btrim(organization_code) as organization_code,
     btrim(material) as material,
-    btrim(coalesce(material_category_lv1, '')) as lv1,
     left(cast(bucket_from_date as text), 10) as bucket_day,
     coalesce(bucket_qty, 0)::numeric as bucket_qty,
     upper(btrim(coalesce(source_code, ''))) as source_code
@@ -32,9 +31,9 @@ bucket_qty as (
     organization_code,
     material,
     bucket_day,
-    sum(case when source_code = 'RECEIVE' then bucket_qty else 0 end) as actual_qty,
-    sum(case when source_code = 'SYS_FIG_SUPPLIER_COMMIT_QTY' then bucket_qty else 0 end) as supplier_qty,
-    sum(case when source_code = 'SYS_FIG_MATERIAL_CALL_QTY' then bucket_qty else 0 end) as call_qty
+    sum(case when source_code in ('RECEIVE', 'ARRIVED') then bucket_qty else 0 end) as actual_qty,
+    sum(case when source_code in ('SYS_FIG_SUPPLIER_COMMIT_QTY', 'SUPPLIER_REPLY') then bucket_qty else 0 end) as supplier_qty,
+    sum(case when source_code in ('SYS_FIG_MATERIAL_CALL_QTY', 'DUN-WEEK') then bucket_qty else 0 end) as call_qty
   from scoped
   group by organization_code, material, bucket_day
 ),
@@ -62,54 +61,6 @@ day_chart as (
     row_number() over (order by bucket_day) - 1 as sort_no
   from day_agg
 ),
-lv1_scoped as (
-  select
-  s.lv1,
-  s.organization_code,
-  s.material,
-  s.bucket_day,
-  s.bucket_qty,
-  s.source_code
-  from scoped s
-  where btrim(s.lv1) <> ''
-),
-lv1_bucket as (
-  select
-    lv1,
-    organization_code,
-    material,
-    bucket_day,
-    sum(case when source_code = 'RECEIVE' then bucket_qty else 0 end) as actual_qty,
-    sum(case when source_code = 'SYS_FIG_SUPPLIER_COMMIT_QTY' then bucket_qty else 0 end) as supplier_qty,
-    sum(case when source_code = 'SYS_FIG_MATERIAL_CALL_QTY' then bucket_qty else 0 end) as call_qty
-  from lv1_scoped
-  group by lv1, organization_code, material, bucket_day
-),
-lv1_bucket_rates as (
-  select
-    lv1,
-    actual_qty,
-    least(supplier_qty, call_qty) as denom_qty
-  from lv1_bucket
-  where least(supplier_qty, call_qty) > 0
-),
-lv1_rates as (
-  select
-    lv1,
-    round(100.0 * sum(actual_qty) / nullif(sum(denom_qty), 0), 2) as rate_pct
-  from lv1_bucket_rates
-  group by lv1
-  having sum(denom_qty) > 0
-),
-top4 as (
-  select
-    lv1,
-    rate_pct,
-    row_number() over (order by rate_pct desc) - 1 as sort_no
-  from lv1_rates
-  order by rate_pct desc
-  limit 4
-),
 kpi_vals as (
   select
     round(avg(rate_pct) filter (where rate_pct > 0), 2) as kpi_pct,
@@ -126,17 +77,6 @@ select
   bucket_day as metric_text,
   '{}'::text as attrs
 from day_chart
-union all
-select
-  'top',
-  lv1,
-  '',
-  sort_no::int,
-  rate_pct::numeric,
-  null::numeric,
-  null::text,
-  '{}'::text
-from top4
 union all
 select
   'head',

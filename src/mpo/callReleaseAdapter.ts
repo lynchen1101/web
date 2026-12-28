@@ -13,14 +13,14 @@ export type CallAggRow = {
 export type CallModeSet = {
   kpi: string
   meta: string
-  /** 折线图横轴（DUN-DAY；JIT 为默认期次，实际绘制止用 callResolveChart） */
+  /** 折线图横轴：各 jit_period_code */
   categories: string[]
   data: Array<number | null>
   periodCategories: string[]
   periodTotals: Array<{ direct: number; total: number }>
   /** 期次起止（bucket_from_date min/max） */
   periodSpanByCode: Record<string, { start: string; end: string }>
-  /** JIT 日度明细，按 jit_period_code 过滤折线 */
+  /** 保留日度明细行（当前折线仅用期次粒度，不再绘制日度） */
   dayRows: CallAggRow[]
   min: number
   max: number
@@ -40,12 +40,8 @@ export function callPeriodSelectOptions(set?: CallModeSet): string[] {
   return [...set.periodCategories].reverse()
 }
 
-export function callModeHasChartData(set?: CallModeSet, mode?: string, periodCode?: string): boolean {
-  if (!set) return false
-  if (mode === 'JIT' && periodCode) {
-    return set.dayRows.some((r) => r.jit_period_code === periodCode)
-  }
-  return Boolean(set.categories?.length)
+export function callModeHasChartData(set?: CallModeSet): boolean {
+  return Boolean(set?.periodCategories?.length)
 }
 
 export function callModeHasPeriodData(set?: CallModeSet): boolean {
@@ -59,10 +55,6 @@ function periodSortKey(code: string) {
 
 function sortPeriodKeys(keys: string[]) {
   return [...keys].sort((a, b) => periodSortKey(a).localeCompare(periodSortKey(b)))
-}
-
-function sortDayKeys(keys: string[]) {
-  return [...keys].sort((a, b) => a.localeCompare(b))
 }
 
 function dateKey(raw: unknown) {
@@ -121,53 +113,22 @@ function mapAggRow(r: Record<string, unknown>): CallAggRow | null {
   }
 }
 
-/** 按所选期次解析折线：JIT 仅该期次 bucket_from_date 区间内日度点 */
-export function callResolveChart(
-  set: CallModeSet | undefined,
-  mode: 'DUN-DAY' | 'JIT',
-  periodCode: string,
-): CallChartSlice {
+/** 折线：各 jit_period_code 期次趋势（DUN-DAY / JIT 同口径；与期次下拉无关） */
+export function callResolveChart(set: CallModeSet | undefined): CallChartSlice {
   if (!set) return { categories: [], data: [], min: 0, max: 100, spanLabel: '' }
-  if (mode === 'DUN-DAY') {
-    const periods = set.periodCategories
-    const data = periods.map((_, i) => {
-      const tot = set.periodTotals[i]
-      if (!tot?.total) return null
-      return Math.round((tot.direct / tot.total) * 10000) / 100
-    })
-    const bounds = chartBounds(data, 0, 5)
-    const span = set.periodSpanByCode[periodCode]
-    const spanLabel = span?.start && span?.end ? `${span.start} ~ ${span.end}` : ''
-    return {
-      categories: periods,
-      data,
-      min: bounds.min,
-      max: bounds.max,
-      spanLabel,
-    }
-  }
-  const span = set.periodSpanByCode[periodCode]
-  let days = set.dayRows.filter((r) => r.jit_period_code === periodCode)
-  if (span?.start && span?.end) {
-    days = days.filter((r) => r.bucket_key >= span.start && r.bucket_key <= span.end)
-  }
-  const keys = sortDayKeys(days.map((r) => r.bucket_key))
-  const byKey = new Map(days.map((r) => [r.bucket_key, r]))
-  const data = keys.map((k) => {
-    const row = byKey.get(k)
-    if (!row?.total_cnt) return null
-    return row.release_rate_pct
+  const periods = set.periodCategories
+  const data = periods.map((_, i) => {
+    const tot = set.periodTotals[i]
+    if (!tot?.total) return null
+    return Math.round((tot.direct / tot.total) * 10000) / 100
   })
   const bounds = chartBounds(data, 0, 5)
-  const start = keys[0] || span?.start || ''
-  const end = keys[keys.length - 1] || span?.end || ''
-  const spanLabel = start && end ? `${start} ~ ${end}` : span?.start && span?.end ? `${span.start} ~ ${span.end}` : ''
   return {
-    categories: keys,
+    categories: periods,
     data,
     min: bounds.min,
     max: bounds.max,
-    spanLabel,
+    spanLabel: '',
   }
 }
 
@@ -214,14 +175,7 @@ function buildModeSet(mode: 'DUN-DAY' | 'JIT', periodRows: CallAggRow[], dayRows
     max: 100,
   }
 
-  const chartSlice =
-    mode === 'DUN-DAY'
-      ? (() => {
-          const data = periods.map((p) => periodByKey.get(p)?.release_rate_pct ?? null)
-          const bounds = chartBounds(data, 0, 5)
-          return { categories: periods, data, min: bounds.min, max: bounds.max, spanLabel: '' }
-        })()
-      : callResolveChart(draft, 'JIT', lastPeriod)
+  const chartSlice = callResolveChart(draft)
 
   const lastRow = lastPeriod ? periodByKey.get(lastPeriod) : undefined
   const lastRate = lastRow?.release_rate_pct ?? null

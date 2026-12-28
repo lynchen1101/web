@@ -1,4 +1,4 @@
-import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, type Ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
 import * as echarts from 'echarts'
 import { api } from '../api'
 import { MpoDataConfig } from './dataConfig'
@@ -21,11 +21,10 @@ export function useCommitAchieve(opts: {
   const endDate = ref(q.has('end_date') ? p.end_date : dr.end_date)
   const orgCode = ref(p.organization_code || '')
   const orgChoices = ref<string[]>([])
-  const statusHint = ref('数据集 mpo_commit_achieve_rate · SQL 聚合（bar_point / top / head）')
+  const statusHint = ref('数据集 mpo_commit_achieve_rate · SQL 聚合（bar_point / head）')
   const headEmpty = ref(false)
   const kpiDisplay = ref<string | null>(null)
   const metaText = ref('')
-  const topItems = shallowRef<Array<{ name: string; value: number | null }>>([])
   const chartError = ref('')
   const loading = ref(false)
   const refreshing = ref(false)
@@ -38,14 +37,6 @@ export function useCommitAchieve(opts: {
   function formatPct(v: number | null | undefined) {
     if (v == null || Number.isNaN(v)) return '—'
     return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%'
-  }
-
-  function thresholdColor(value: number | null) {
-    if (value == null) return '#8c9ab5'
-    if (value >= 90) return '#22c55e'
-    if (value >= 70) return '#f5b400'
-    if (value >= 30) return '#f08a24'
-    return '#d9363e'
   }
 
   function beginChartLoad() {
@@ -79,7 +70,6 @@ export function useCommitAchieve(opts: {
     headEmpty.value = true
     kpiDisplay.value = null
     metaText.value = ''
-    topItems.value = []
     disposeChart()
   }
 
@@ -109,10 +99,6 @@ export function useCommitAchieve(opts: {
     headEmpty.value = false
     kpiDisplay.value = formatPct(view.kpi)
     metaText.value = view.meta
-    topItems.value = view.top.map((t) => ({
-      name: t.name,
-      value: t.value != null ? Number(t.value) : null,
-    }))
     if (!barChart) {
       chartError.value = '图表未初始化'
       return
@@ -227,14 +213,11 @@ export function useCommitAchieve(opts: {
     headEmpty,
     kpiDisplay,
     metaText,
-    topItems,
     chartError,
     loading,
     refreshing,
     skeleton,
     chartsHaveData,
     loadRows,
-    thresholdColor,
-    formatPct,
   }
 }

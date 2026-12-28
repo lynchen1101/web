@@ -23,16 +23,6 @@
           </div>
           <span class="meta">{{ metaText }}</span>
         </div>
-        <div class="top">
-          <span class="top-label">TOP物料</span>
-          <div class="top-list">
-            <div v-for="(item, i) in topItems" :key="item.name" class="top-item">
-              <span>{{ i + 1 }}</span>
-              <span>{{ item.name }}</span>
-              <b :style="{ color: thresholdColor(item.value) }">{{ formatPct(item.value) }}</b>
-            </div>
-          </div>
-        </div>
       </div>
     </section>
 
@@ -100,15 +90,12 @@ const {
   headEmpty,
   kpiDisplay,
   metaText,
-  topItems,
   chartError,
   loading,
   refreshing,
   skeleton,
   chartsHaveData,
   loadRows,
-  thresholdColor,
-  formatPct,
 } = useCommitAchieve({ chartEl, wrapEl: wrapChart, demoSeedOnly })
 
 useMpoHubRefresh(() => loadRows())
@@ -117,12 +104,6 @@ useMpoHubRefresh(() => loadRows())
 <style src="../mrp-accuracy.css"></style>
 
 <style scoped>
-.top {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px dashed rgba(140, 154, 181, 0.65);
-}
-
 .mpo-chart-error {
   margin: 0;
   padding: 40px 12px;

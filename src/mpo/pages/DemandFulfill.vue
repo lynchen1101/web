@@ -21,18 +21,18 @@
       <div class="chart-head">
         <div>
           <h2>物料需求满足率</h2>
-          <p class="sub">分子=末期次RECEIVE； 分母 = 前期次本期预测总量；L3/整体取各料号满足率算术平均；</p>
+          <p class="sub">分子=当月RECEIVE； 分母=当月MRP_ADJ；L3/整体取各料号满足率算术平均；</p>
         </div>
         <div class="dims">
           <button
-            v-for="w in FULFILL_FIXED_WINDOWS"
-            :key="w.key"
+            v-for="key in monthOptions"
+            :key="key"
             type="button"
-            :class="{ on: monthKey === w.key }"
+            :class="{ on: monthKey === key }"
             :disabled="loading"
-            @click="setMonth(w.key)"
+            @click="setMonth(key)"
           >
-            {{ w.key.slice(5, 7) }}月
+            {{ key.slice(5, 7) }}月
           </button>
         </div>
       </div>
@@ -110,6 +110,7 @@ const wrapChart = ref<HTMLElement | null>(null)
 
 const {
   monthKey,
+  monthOptions,
   statusHint,
   headEmpty,
   kpiDisplay,
@@ -125,7 +126,6 @@ const {
   showChartBlock,
   setMonth,
   loadRows,
-  FULFILL_FIXED_WINDOWS,
 } = useDemandFulfill({ chartEl, wrapEl: wrapChart, demoSeedOnly })
 
 useMpoHubRefresh(() => loadRows())

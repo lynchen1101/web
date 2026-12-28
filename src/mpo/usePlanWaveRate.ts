@@ -5,7 +5,7 @@ import { MpoDataConfig } from './dataConfig'
 import { queryParamsFromSearch } from './queryParams'
 import { waitForChartLayout } from './waitChartLayout'
 import { mpoEchartsBase } from './mpoEchartsHub'
-import { mpoWaveDefaultRange, windowsIntersectingRange, WAVE_FIXED_WINDOWS } from './waveRateAdapter'
+import { mpoWaveDefaultRange, windowsIntersectingRange } from './waveRateAdapter'
 import { buildWaveBoardFromGrain } from './waveBoardAdapter'
 import { mapMpoGrainRows } from './mpoGrain'
 
@@ -116,7 +116,7 @@ export function usePlanWaveRate(opts: {
     }
     const hasVolPoint = view.lv1.some((v) => v != null && !Number.isNaN(v))
     if (!hasVolPoint) {
-      showChartError('有期次但无可计算的波动率点（需同窗口内连续期次，且 RECEIVE/MRP_ADJ 桶满足 ≥500 pcs 剔除规则）')
+      showChartError('有期次但无可计算的波动率点（需同窗口内连续期次，且上期总量 > 0）')
       return
     }
     headEmpty.value = false
@@ -248,10 +248,11 @@ export function usePlanWaveRate(opts: {
     beginChartLoad()
     try {
       await loadOrgChoices()
-      const intersecting =
-        windowsIntersectingRange(startDate.value, endDate.value).length > 0
-          ? windowsIntersectingRange(startDate.value, endDate.value)
-          : [...WAVE_FIXED_WINDOWS]
+      const intersecting = windowsIntersectingRange(startDate.value, endDate.value)
+      if (!intersecting.length) {
+        showChartError('请选择有效的开始日期和结束日期')
+        return
+      }
       const responses = await Promise.all(
         intersecting.map((win) => {
           const body: Record<string, string> = {

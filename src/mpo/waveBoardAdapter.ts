@@ -24,12 +24,10 @@ export function buildWaveBoardFromGrain(rows: MpoGrainRow[]) {
 
   const last = line[line.length - 1]
   const lastStart = last?.metric_text?.slice(0, 10) || ''
-  const numericLv1 = lv1.filter((v): v is number => v != null && Number.isFinite(Number(v))).map(Number)
-  const kpiFromLine =
-    numericLv1.length > 0
-      ? Math.round((numericLv1.reduce((a, b) => a + b, 0) / numericLv1.length) * 100) / 100
-      : null
-  const kpi = kpiFromLine ?? head?.metric_num ?? null
+  const lastKpi =
+    last?.metric_num != null && Number.isFinite(Number(last.metric_num)) ? Number(last.metric_num) : null
+  // 顶栏 meta 为最新期次，大数字须为该期 LV1 波动率（非多期算术平均）
+  const kpi = lastKpi ?? head?.metric_num ?? null
 
   return {
     empty: !line.length,

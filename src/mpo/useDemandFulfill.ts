@@ -3,7 +3,7 @@ import * as echarts from 'echarts'
 import { api } from '../api'
 import { MpoDataConfig } from './dataConfig'
 import { mpoEchartsBase } from './mpoEchartsHub'
-import { FULFILL_FIXED_WINDOWS } from './demandFulfillAdapter'
+import { fulfillNaturalMonth, fulfillRecentMonthKeys } from './demandFulfillAdapter'
 import { buildDemandFulfillBoardFromGrain } from './demandFulfillBoardAdapter'
 import { mapMpoGrainRows } from './mpoGrain'
 
@@ -14,8 +14,9 @@ export function useDemandFulfill(opts: {
   wrapEl: Ref<HTMLElement | null>
   demoSeedOnly?: Ref<boolean>
 }) {
-  const monthKey = ref<string>(FULFILL_FIXED_WINDOWS[2].key)
-  const monthOptions = shallowRef<string[]>([...FULFILL_FIXED_WINDOWS.map((w) => w.key)])
+  const recentMonths = fulfillRecentMonthKeys()
+  const monthKey = ref<string>(recentMonths[recentMonths.length - 1])
+  const monthOptions = shallowRef<string[]>([...recentMonths])
   const statusHint = ref('数据集 mpo_demand_fulfill_rate · SQL 聚合（table_row / head）')
   const headEmpty = ref(false)
   const kpiDisplay = ref<string | null>(null)
@@ -43,8 +44,7 @@ export function useDemandFulfill(opts: {
   }
 
   function monthLabel(key: string) {
-    const w = FULFILL_FIXED_WINDOWS.find((x) => x.key === key)
-    if (!w) return key
+    const w = fulfillNaturalMonth(key)
     return `${w.key.slice(0, 4)}-${w.key.slice(5, 7)}（${w.start}–${w.end}）`
   }
 
@@ -203,7 +203,7 @@ export function useDemandFulfill(opts: {
     const seq = ++loadSeq
     loading.value = true
     beginChartLoad()
-    const w = FULFILL_FIXED_WINDOWS.find((x) => x.key === monthKey.value) || FULFILL_FIXED_WINDOWS[2]
+    const w = fulfillNaturalMonth(monthKey.value)
     statusHint.value = `正在拉取 ${w.start}–${w.end} …`
     try {
       const body: Record<string, string> = {
@@ -215,14 +215,10 @@ export function useDemandFulfill(opts: {
       const { rows, truncated } = await api.runDataset(MpoDataConfig.datasets.fulfill, {}, body)
       if (seq !== loadSeq) return
       const grainRows = mapMpoGrainRows(rows || [])
-      monthOptions.value = FULFILL_FIXED_WINDOWS.map((x) => x.key)
-
       const view = buildDemandFulfillBoardFromGrain(grainRows)
+
       if (view.empty) {
-        const hint =
-          grainRows.length > 0
-            ? '聚合结果无 table_row（窗口内无期次或分母≥5,000 的料号为 0）'
-            : '接口返回 0 行'
+        const hint = grainRows.length > 0 ? '聚合结果无 table_row（当月无需求计划料号）' : '接口返回 0 行'
         showChartError(view.hint || `「${monthLabel(monthKey.value)}」${hint}`)
         statusHint.value = view.hint || hint
         return
@@ -288,6 +284,5 @@ export function useDemandFulfill(opts: {
     setMonth,
     loadRows,
     formatPct,
-    FULFILL_FIXED_WINDOWS,
   }
 }

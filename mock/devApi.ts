@@ -800,8 +800,7 @@ function mpoWaveMockRows(trend: number[]) {
   const rows: Record<string, unknown>[] = []
   mpoPlanPeriodBatch().forEach((p, pi) => {
     const v = trend[pi % trend.length]
-    const winStart =
-      p.start >= '2026-11-30' ? '2026-11-30' : p.start >= '2026-11-02' ? '2026-11-02' : '2026-09-28'
+    const winStart = `${p.start.slice(0, 7)}-01`
     materials.forEach((material, j) => {
       rows.push(
         {

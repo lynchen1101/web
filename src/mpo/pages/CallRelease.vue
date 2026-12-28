@@ -14,7 +14,7 @@
 
     <section class="panel">
       <p v-if="empty" class="meta">当前日期区间与组织下无叫料释放率数据</p>
-      <div v-else class="head-panel-inner">
+      <div v-else class="head-panel-inner" :class="{ 'is-mode-loading': modeLoading }">
         <div class="topbar">
           <span class="lead-title">叫料计划直接释放率</span>
           <div class="center">
@@ -37,11 +37,18 @@
             :key="item.mode"
             type="button"
             :class="{ on: mode === item.mode }"
+            :disabled="loading || modeLoading"
             @click="setMode(item.mode)"
           >
             {{ item.label }}
           </button>
-          <select v-model="periodCode" class="sel period-sel-inline" aria-label="叫料期次" @change="onPeriodChange">
+          <select
+            v-model="periodCode"
+            class="sel period-sel-inline"
+            aria-label="叫料期次"
+            :disabled="loading || modeLoading"
+            @change="onPeriodChange"
+          >
             <option v-if="!periodOptions.length" value="">无期次</option>
             <option v-for="code in periodOptions" :key="code" :value="code">{{ code }}</option>
           </select>
@@ -50,9 +57,41 @@
       <ul class="rules">
         <li v-for="line in rules" :key="line">{{ line }}</li>
       </ul>
-      <div class="chart-wrap chart-wrap--trend" :class="{ 'is-skeleton': skeleton && !chartsHaveData, 'is-refresh': refreshing }">
+      <div
+        class="chart-wrap chart-wrap--trend"
+        :class="{
+          'is-skeleton': skeleton && !chartsHaveData,
+          'is-refresh': refreshing || modeLoading,
+        }"
+      >
         <div v-if="chartError" class="mpo-chart-error">{{ chartError }}</div>
         <div v-show="!chartError" ref="trendEl" class="mpo-trend-chart" />
+        <div class="chart-skel" aria-hidden="true">
+          <div class="chart-skel-axis-y" />
+          <div class="chart-skel-axis-x" />
+          <div class="chart-skel-tick" style="left: 14px; top: 52px; width: 28px" />
+          <div class="chart-skel-tick" style="left: 14px; top: 112px; width: 22px" />
+          <div class="chart-skel-tick" style="left: 14px; top: 172px; width: 26px" />
+          <div class="chart-skel-tick" style="left: 14px; top: 232px; width: 20px" />
+          <div class="chart-skel-line">
+            <svg viewBox="0 0 400 240" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="mrpSkelGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="rgba(47,107,255,0.25)" />
+                  <stop offset="100%" stop-color="rgba(47,107,255,0)" />
+                </linearGradient>
+              </defs>
+              <path class="fill" d="M0,200 L40,160 L90,175 L140,120 L190,130 L240,80 L290,95 L340,60 L400,72 L400,240 L0,240 Z" />
+              <path class="stroke" d="M0,200 L40,160 L90,175 L140,120 L190,130 L240,80 L290,95 L340,60 L400,72" />
+            </svg>
+          </div>
+        </div>
+        <div class="chart-veil" role="status" aria-live="polite" :aria-label="`正在加载 ${modeLoadLabel} 数据`">
+          <div class="chart-veil-ring" />
+          <div class="chart-veil-text">
+            <em>LOAD</em> · 正在加载 {{ modeLoadLabel || '模式' }} 数据
+          </div>
+        </div>
       </div>
     </section>
   </PageSpin>
@@ -95,6 +134,8 @@ const {
   refreshing,
   skeleton,
   chartsHaveData,
+  modeLoading,
+  modeLoadLabel,
   loadBoard,
   setMode,
   onPeriodChange,
@@ -117,6 +158,10 @@ useMpoHubRefresh(() => loadBoard())
   min-width: 96px;
   height: 28px;
   margin: 0;
+}
+.dims-inline button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 .rules {
   margin: 0 0 12px;
