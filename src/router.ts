@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { checkSession } from './auth'
-import { homePath } from './navigation'
+import { allowEmbedAccess } from './embed'
+import { findOperationsPath, homePath } from './navigation'
 import Login from './pages/Login.vue'
 import ReportList from './pages/ReportList.vue'
 import ReportParams from './pages/ReportParams.vue'
@@ -8,6 +9,7 @@ import Designer from './pages/Designer.vue'
 import Preview from './pages/Preview.vue'
 import MpsReport from './pages/MpsReport.vue'
 import MaterialReport from './pages/MaterialReport.vue'
+import OperationsEntry from './pages/OperationsEntry.vue'
 import PrRelease from './mpo/pages/PrRelease.vue'
 import MrpAccuracy from './mpo/pages/MrpAccuracy.vue'
 import CallRelease from './mpo/pages/CallRelease.vue'
@@ -24,6 +26,7 @@ export const router = createRouter({
     { path: '/login', component: Login },
     { path: '/ask', component: () => import('./pages/AskData.vue') },
     { path: '/mps', component: MpsReport },
+    { path: '/operations', component: OperationsEntry },
     { path: '/operations/:id(\\d+)', component: () => import('./pages/OperationsReport.vue') },
     { path: '/material', component: MaterialReport },
     { path: '/process', component: () => import('./pages/ProcessReport.vue') },
@@ -44,6 +47,18 @@ export const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
+  const embedAllowed = allowEmbedAccess(to.path, to.query.embed)
+  if (embedAllowed) {
+    if (to.path === '/') {
+      const operations = await findOperationsPath()
+      return { path: operations || '/operations', query: { ...to.query, embed: '1' }, replace: true }
+    }
+    if (to.query.embed !== '1') {
+      return { path: to.path, query: { ...to.query, embed: '1' }, replace: true }
+    }
+    return true
+  }
+
   const signedIn = checkSession()
   if (to.path === '/login') return signedIn ? homePath() : true
   if (!signedIn) return { path: '/login', query: { redirect: to.fullPath }, replace: true }

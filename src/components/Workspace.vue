@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NDropdown, useMessage } from 'naive-ui'
 import { displayName, logout } from '../auth'
+import { isEmbedView } from '../embed'
 import { findOperationsPath } from '../navigation'
 
 const route = useRoute()
@@ -11,6 +12,7 @@ const message = useMessage()
 const collapsed = ref(false)
 const operations = ref('')
 const leaving = ref(false)
+const embed = computed(() => isEmbedView(route.path, route.query.embed))
 const links = computed(() => [
   { label: '智能问数', to: '/ask', icon: 'M5 6h14M5 12h9M5 18h6m8-8 2 2 4-4' },
   { label: '运营一致性报表', to: operations.value, icon: 'M4 5h16M4 11h9M4 17h6m4-1 3 3 5-6' },
@@ -22,7 +24,7 @@ const links = computed(() => [
 const section = computed(() => links.value.find(item => route.path === item.to)?.label ||
   (route.path === '/reports/params' ? '参数配置'
     : route.path.startsWith('/designer/') ? '报表设计'
-      : route.path.startsWith('/operations/') ? '运营一致性报表'
+      : route.path.startsWith('/operations') ? '运营一致性报表'
         : route.path === '/ask' ? '智能问数'
           : '报表预览'))
 
@@ -51,8 +53,8 @@ async function signOut() {
 </script>
 
 <template>
-  <div class="workspace" :class="{ collapsed }">
-    <aside class="rail">
+  <div class="workspace" :class="{ collapsed, embed }">
+    <aside v-if="!embed" class="rail">
       <router-link class="wordmark" to="/reports">
         <b>LY</b><span>链宇技术<small>APS 运营中心</small></span>
       </router-link>
@@ -67,7 +69,7 @@ async function signOut() {
       <footer>© {{ new Date().getFullYear() }} 链宇技术</footer>
     </aside>
     <div class="work-area">
-      <header class="topbar app-bar">
+      <header v-if="!embed" class="topbar app-bar">
         <button class="rail-toggle" :aria-label="collapsed ? '展开导航' : '收起导航'" @click="collapsed = !collapsed">
           <svg viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
         </button>
@@ -79,6 +81,7 @@ async function signOut() {
           <button class="profile" :title="displayName" aria-label="用户菜单">{{ displayName?.slice(0,1) }}</button>
         </n-dropdown>
       </header>
+      <div v-else id="workspace-actions" class="embed-actions"></div>
       <router-view v-slot="{ Component }">
         <Transition name="page-fade" mode="out-in">
           <component :is="Component" :key="route.path" />
@@ -111,6 +114,8 @@ footer { border-top:1px solid #ffffff12; padding-top:15px; }
 .topbar .home-link { color:#8491a5; font-weight:400; }
 .section-label { white-space:nowrap; }
 #workspace-actions { flex:1; min-width:0; display:flex; align-items:center; gap:10px; overflow-x:auto; scrollbar-width:thin; }
+#workspace-actions.embed-actions { flex:none; min-height:0; padding:8px 16px 0; justify-content:flex-end; }
+#workspace-actions.embed-actions:empty { display:none; padding:0; }
 .page-fade-enter-active { transition:opacity .24s cubic-bezier(.4,0,.2,1), transform .24s cubic-bezier(.4,0,.2,1); }
 .page-fade-leave-active { transition:opacity .14s ease-in; }
 .page-fade-enter-from { opacity:0; transform:translateY(6px); }
