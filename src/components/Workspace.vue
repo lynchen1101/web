@@ -20,7 +20,6 @@ const links = computed(() => [
   { label: '主计划运营指标', to: '/mps', icon: 'M4 19V10m5 9V4m5 15v-7m5 7V7' },
   { label: 'MRP 运营指标', to: '/material', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' },
   { label: '加工计划运营指标', to: '/process', icon: 'M3 19h18M4 15l6-7 4 4 6-8' },
-  { label: '运营一致性指挥大屏', to: '/operations/screen', icon: 'M4 5h16v10H4zM8 19h8M12 15v4' },
   { label: '报表管理', to: '/reports', icon: 'M3 4h18v16H3zM3 9h18M9 9v11' },
 ].filter(item => item.to))
 const section = computed(() => links.value.find(item => route.path === item.to)?.label ||
