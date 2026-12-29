@@ -1,5 +1,14 @@
 import type { MpoGrainRow } from './mpoGrain'
 
+/** 波动率纵轴上限：纳入该图全部点位，避免 LV2 大类线被 LV1 尺度裁切 */
+export function waveChartYMax(...valueLists: Array<Array<number | null | undefined>>) {
+  const nums = valueLists
+    .flat()
+    .filter((v): v is number => v != null && Number.isFinite(v))
+  if (!nums.length) return 100
+  return Math.min(100, Math.ceil(Math.max(...nums) + 5))
+}
+
 export function buildWaveBoardFromGrain(rows: MpoGrainRow[]) {
   const line = rows
     .filter((r) => r.grain === 'line_point')

@@ -6,7 +6,7 @@ import { queryParamsFromSearch } from './queryParams'
 import { waitForChartLayout } from './waitChartLayout'
 import { mpoEchartsBase } from './mpoEchartsHub'
 import { mpoWaveDefaultRange, windowsIntersectingRange } from './waveRateAdapter'
-import { buildWaveBoardFromGrain } from './waveBoardAdapter'
+import { buildWaveBoardFromGrain, waveChartYMax } from './waveBoardAdapter'
 import { mapMpoGrainRows } from './mpoGrain'
 
 export function usePlanWaveRate(opts: {
@@ -128,9 +128,12 @@ export function usePlanWaveRate(opts: {
       chartError.value = '图表未初始化'
       return
     }
-    const vals = view.lv1.filter((v): v is number => v != null)
     const yMin = 0
-    const yMax = vals.length ? Math.min(100, Math.ceil(Math.max(...vals) + 5)) : 100
+    const lv1YMax = waveChartYMax(view.lv1)
+    const lv2YMax = waveChartYMax(...view.lv2Series.map((s) => s.data))
+    const manyPeriods = view.periods.length > 8
+    const lv2Count = view.lv2Series.length
+    const lv2LegendScroll = lv2Count > 8
     const e = mpoEchartsBase()
     const anim = {
       animation: true,
@@ -147,7 +150,7 @@ export function usePlanWaveRate(opts: {
       {
         backgroundColor: 'transparent',
         ...anim,
-        grid: { left: 16, right: 28, top: 24, bottom: view.periods.length > 8 ? 40 : 8, containLabel: true },
+        grid: { left: 16, right: 28, top: 24, bottom: manyPeriods ? 40 : 8, containLabel: true },
         tooltip: { trigger: 'axis', valueFormatter: (v: number) => formatPct(v) },
         xAxis: {
           type: 'category',
@@ -159,7 +162,7 @@ export function usePlanWaveRate(opts: {
         yAxis: {
           type: 'value',
           min: yMin,
-          max: yMax,
+          max: lv1YMax,
           axisLabel: { color: e.axisLabel.color, formatter: '{value}%' },
           splitLine: e.splitLine,
         },
@@ -184,15 +187,28 @@ export function usePlanWaveRate(opts: {
 
     const palette = [e.line, '#20a682', '#f0a030', '#e07a3d', '#a78bfa', '#f472b6']
     lv2Chart.resize()
-    if (opts.lv2El.value) opts.lv2El.value.style.height = '360px'
     lv2Chart.setOption(
       {
         backgroundColor: 'transparent',
         ...anim,
-        grid: { left: 16, right: 28, top: view.lv2Series.length > 1 ? 48 : 24, bottom: 8, containLabel: true },
+        grid: {
+          left: 16,
+          right: 28,
+          top: lv2Count > 1 ? (lv2LegendScroll || lv2Count > 12 ? 52 : 36) : 24,
+          bottom: manyPeriods ? 40 : 8,
+          containLabel: true,
+        },
         legend:
-          view.lv2Series.length > 1
-            ? { top: 0, textStyle: { color: e.axisLabel.color, fontSize: 11 } }
+          lv2Count > 1
+            ? {
+                type: lv2LegendScroll || lv2Count > 12 ? 'scroll' : 'plain',
+                top: 0,
+                left: 'center',
+                width: '92%',
+                textStyle: { color: e.axisLabel.color, fontSize: 11 },
+                pageIconColor: e.axisLabel.color,
+                pageTextStyle: { color: e.axisLabel.color },
+              }
             : undefined,
         tooltip: { trigger: 'axis', valueFormatter: (v: number) => formatPct(v) },
         xAxis: {
@@ -205,7 +221,7 @@ export function usePlanWaveRate(opts: {
         yAxis: {
           type: 'value',
           min: yMin,
-          max: yMax,
+          max: lv2YMax,
           axisLabel: { color: e.axisLabel.color, formatter: '{value}%' },
           splitLine: e.splitLine,
         },

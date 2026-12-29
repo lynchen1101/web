@@ -68,28 +68,31 @@
         </button>
       </div>
       <h2 class="detail-title">{{ selectedMonth }} · 计划员明细</h2>
-      <table class="detail-table">
-        <thead>
-          <tr>
-            <th>月份</th>
-            <th>计划员</th>
-            <th class="num">急单条数</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(row, idx) in filteredDetail" :key="row.month + row.name + idx">
-            <td>{{ row.month }}</td>
-            <td>{{ row.name }}</td>
-            <td class="num">{{ row.count.toLocaleString('en-US') }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div ref="detailScroll" class="detail-table-scroll chart-scroll">
+        <table class="detail-table">
+          <thead>
+            <tr>
+              <th>月份</th>
+              <th>计划员</th>
+              <th class="num">急单条数</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(row, idx) in filteredDetail" :key="row.month + row.name + idx">
+              <td>{{ row.month }}</td>
+              <td>{{ row.name }}</td>
+              <td class="num">{{ row.count.toLocaleString('en-US') }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
   </PageSpin>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { bindMpoTableWheelScroll } from '../mpoBarChartScroll'
 import { useRoute } from 'vue-router'
 import MpoBoardBack from '../components/MpoBoardBack.vue'
 import PageSpin from '../../components/PageSpin.vue'
@@ -111,6 +114,19 @@ useMpoBoardPage(embed)
 
 const chartEl = ref<HTMLElement | null>(null)
 const wrapChart = ref<HTMLElement | null>(null)
+const detailScroll = ref<HTMLElement | null>(null)
+let detailWheelCleanup: (() => void) | null = null
+
+function bindDetailWheel() {
+  detailWheelCleanup = bindMpoTableWheelScroll(detailScroll.value, detailWheelCleanup)
+}
+
+onMounted(() => bindDetailWheel())
+watch(detailScroll, () => bindDetailWheel())
+onBeforeUnmount(() => {
+  detailWheelCleanup?.()
+  detailWheelCleanup = null
+})
 
 const {
   startDate,
@@ -188,11 +204,30 @@ useMpoHubRefresh(() => loadRows())
   font-weight: 600;
 }
 
+.detail-table-scroll {
+  margin-top: 8px;
+  max-height: calc(37px + 10 * 36px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .detail-table {
   width: 100%;
-  margin-top: 8px;
+  margin: 0;
   border-collapse: collapse;
   font-size: 13px;
+}
+
+.detail-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: rgba(11, 18, 38, 0.96);
+}
+
+.mpo-urgent.hub-light .detail-table thead th {
+  background: rgba(255, 255, 255, 0.96);
 }
 
 .detail-table th,

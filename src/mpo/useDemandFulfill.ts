@@ -6,12 +6,19 @@ import { mpoEchartsBase } from './mpoEchartsHub'
 import { fulfillNaturalMonth, fulfillRecentMonthKeys } from './demandFulfillAdapter'
 import { buildDemandFulfillBoardFromGrain } from './demandFulfillBoardAdapter'
 import { mapMpoGrainRows } from './mpoGrain'
-
-const ROW_H = 36
+import {
+  MPO_BAR_ROW_HEIGHT,
+  MPO_FULFILL_TABLE_HEAD,
+  MPO_VISIBLE_BAR_ROWS,
+  applyMpoBarChartScroll,
+  mpoBarChartInnerHeight,
+} from './mpoBarChartScroll'
 
 export function useDemandFulfill(opts: {
   chartEl: Ref<HTMLElement | null>
   wrapEl: Ref<HTMLElement | null>
+  splitScroll: Ref<HTMLElement | null>
+  splitInner: Ref<HTMLElement | null>
   demoSeedOnly?: Ref<boolean>
 }) {
   const recentMonths = fulfillRecentMonthKeys()
@@ -33,6 +40,7 @@ export function useDemandFulfill(opts: {
 
   let loadSeq = 0
   let barChart: echarts.ECharts | null = null
+  let barWheelCleanup: (() => void) | null = null
 
   function formatPct(v: number | null | undefined) {
     if (v == null || Number.isNaN(v)) return '—'
@@ -49,7 +57,7 @@ export function useDemandFulfill(opts: {
   }
 
   function chartBodyHeight(rowCount: number) {
-    return Math.max(ROW_H + 28, rowCount * ROW_H + 28)
+    return Math.max(MPO_BAR_ROW_HEIGHT + 28, mpoBarChartInnerHeight(rowCount) + 4)
   }
 
   function beginChartLoad() {
@@ -72,6 +80,8 @@ export function useDemandFulfill(opts: {
   }
 
   function disposeChart() {
+    barWheelCleanup?.()
+    barWheelCleanup = null
     barChart?.dispose()
     barChart = null
   }
@@ -132,18 +142,40 @@ export function useDemandFulfill(opts: {
     }
     if (!barChart) return false
 
-    const h = chartBodyHeight(rows.length)
-    if (opts.chartEl.value) opts.chartEl.value.style.height = `${h}px`
-    if (opts.wrapEl.value) opts.wrapEl.value.style.minHeight = `${h}px`
+    const n = rows.length
+    const h = chartBodyHeight(n)
+    const splitFullH = MPO_FULFILL_TABLE_HEAD + n * MPO_BAR_ROW_HEIGHT + 8
+    const { scrollable, cleanup } = applyMpoBarChartScroll({
+      scrollEl: opts.splitScroll.value,
+      innerEl: opts.splitInner.value,
+      wrapEl: opts.wrapEl.value,
+      rowCount: n,
+      viewportExtra: MPO_FULFILL_TABLE_HEAD,
+      innerFullHeight: splitFullH,
+      prevCleanup: barWheelCleanup,
+    })
+    barWheelCleanup = cleanup
+    if (opts.chartEl.value) opts.chartEl.value.style.height = `${mpoBarChartInnerHeight(n)}px`
+    if (!scrollable) {
+      if (opts.wrapEl.value) opts.wrapEl.value.style.minHeight = `${h}px`
+      if (opts.splitInner.value) opts.splitInner.value.style.minHeight = ''
+    }
 
     const e = mpoEchartsBase()
-    const anim = {
-      animation: true,
-      animationDuration: 1000,
-      animationDurationUpdate: 560,
-      animationEasing: 'cubicOut' as const,
-      animationEasingUpdate: 'cubicOut' as const,
-    }
+    const anim = scrollable
+      ? {
+          animation: false,
+          animationDuration: 0,
+          animationDurationUpdate: 0,
+          stateAnimation: { duration: 0 },
+        }
+      : {
+          animation: true,
+          animationDuration: 1000,
+          animationDurationUpdate: 560,
+          animationEasing: 'cubicOut' as const,
+          animationEasingUpdate: 'cubicOut' as const,
+        }
     barChart.resize()
     barChart.setOption(
       {
@@ -196,6 +228,11 @@ export function useDemandFulfill(opts: {
     )
     await new Promise<void>((r) => requestAnimationFrame(() => r()))
     barChart.resize()
+    const scrollNote =
+      n > MPO_VISIBLE_BAR_ROWS ? ` · 首屏${MPO_VISIBLE_BAR_ROWS}条，滚轮向下查看更多` : ''
+    if (scrollNote && !chartMeta.value.includes('首屏')) {
+      chartMeta.value = chartMeta.value + scrollNote
+    }
     return true
   }
 

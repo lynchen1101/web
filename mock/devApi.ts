@@ -369,15 +369,24 @@ function createState() {
       const titles = ['W1', 'W2A', 'W2B', ...Array.from({ length: 11 }, (_, i) => `W${i + 3}`), ...Array.from({ length: 15 }, (_, i) => `M${i + 1}`)]
       const page = Math.max(1, Number(body?.page || query.get('page') || 1))
       const size = Number(body?.page_size || query.get('page_size') || 10)
+      const demand = String(body?.demand_type || query.get('demand_type') || '')
       const all = Array.from({ length: 23 }, (_, i) => ({ material: `M${i + 1}`, supply_unit_code: '1000-FP' }))
       const slice = all.slice((page - 1) * size, page * size)
-      const rows = slice.flatMap(item => titles.map((bucket_title, i) => ({
-        ...item,
-        bucket_title,
-        bucket_qty: 100 + i,
-        total_count: all.length,
-      })))
-      return { columns: ['material', 'supply_unit_code', 'bucket_title', 'bucket_qty', 'total_count'], rows, truncated: false }
+      const dimensions = demand === 'S&OP' ? ['本期', '上期'] as const : [undefined] as const
+      const rows = slice.flatMap(item => dimensions.flatMap((period_dimension) =>
+        titles.map((bucket_title, i) => ({
+          ...item,
+          period_dimension: period_dimension ?? null,
+          bucket_title,
+          bucket_qty: 100 + i + (period_dimension === '上期' ? 5 : 0),
+          total_count: all.length,
+        })),
+      ))
+      return {
+        columns: ['material', 'supply_unit_code', 'period_dimension', 'bucket_title', 'bucket_qty', 'total_count'],
+        rows,
+        truncated: false,
+      }
     }
     if (dataset.name === 'ops_consistency_gross_top5') {
       return {
@@ -745,12 +754,12 @@ function mrpJitOkMockRows() {
     MPO_ORG_CODES.forEach((organization_code, oi) => {
       ;(['DUN-WEEK', 'DUN-DAY', 'DUN-TIME'] as const).forEach((figure_code, fi) => {
         lv1.forEach((material_category_lv1, ci) => {
-          const rateScale = oi === 0 ? 1 : 0.9
           for (let day = 0; day < period.days; day += 4) {
             const ymd = addDaysYmd(period.start, day)
             const bucket_from_date =
               figure_code === 'DUN-TIME' ? `${ymd} ${String(8 + (day % 3) * 4).padStart(2, '0')}:00:00` : ymd
             const plan = 100
+            const rateScale = oi === 0 ? 1 : 0.9
             const wave = 0.88 + 0.12 * Math.sin(day / 5 + ci + fi + period.start.length)
             const actual = Math.max(
               1,

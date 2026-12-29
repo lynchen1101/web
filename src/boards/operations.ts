@@ -15,12 +15,35 @@ export type Top5Row = {
 export type DetailRow = {
   material: string
   supply_unit_code: string
+  dimension?: string
+  /** S&OP 维度无数据时数量列展示为「-」 */
+  missing?: boolean
+  /** S&OP 同组首行：物料/供应单元 rowspan */
+  pairLead?: boolean
+  /** S&OP 同组末行（本期） */
+  pairTail?: boolean
   values: number[]
+}
+
+const sopPairKey = (material: string, supply: string) => `${material}\t${supply}`
+
+function detailRowHasQty(row?: DetailRow) {
+  return Boolean(row?.values.some(value => value !== 0))
 }
 
 export const TREND_ROWS = [
   { type: '上期S&OP', demand: '上期S&OP' },
   { type: '本期S&OP', demand: '本期S&OP' },
+  { type: 'MDS', demand: 'MDS' },
+  { type: 'MPS', demand: '主计划MPS' },
+  { type: '加工计划', demand: '加工计划' },
+  { type: '物料毛需求', demand: '毛需求' },
+  { type: '物料净需求', demand: '净需求' },
+] as const
+
+/** 明细 Tab：S&OP 合并上/本期，走数据集 demand_type = S&OP */
+export const DETAIL_TABS = [
+  { type: 'S&OP', demand: 'S&OP' },
   { type: 'MDS', demand: 'MDS' },
   { type: 'MPS', demand: '主计划MPS' },
   { type: '加工计划', demand: '加工计划' },
@@ -191,22 +214,91 @@ export function buildOperations(
 
 export function buildDetailRows(rows: Record<string, unknown>[], columns: string[]) {
   const grouped = new Map<string, DetailRow>()
+  const order: string[] = []
   let total = 0
   for (const row of rows) {
     const material = text(row.material)
     const supply = text(row.supply_unit_code)
     if (!material) continue
     total = Number(row.total_count) || total
-    const key = `${material}\t${supply}`
+    const dimension = text(row.period_dimension)
+    const key = dimension ? `${material}\t${supply}\t${dimension}` : `${material}\t${supply}`
     let item = grouped.get(key)
     if (!item) {
-      item = { material, supply_unit_code: supply, values: columns.map(() => 0) }
+      item = {
+        material,
+        supply_unit_code: supply,
+        ...(dimension ? { dimension } : {}),
+        values: columns.map(() => 0),
+      }
       grouped.set(key, item)
+      order.push(key)
     }
     const index = columns.indexOf(text(row.bucket_title))
     if (index >= 0) item.values[index] += roundQty(row.bucket_qty)
   }
-  return { rows: [...grouped.values()], total }
+  return { rows: order.map(key => grouped.get(key)!).filter(Boolean), total }
+}
+
+/** S&OP 明细：分别拉本期 / 上期后按物料+供应单元合并，缺一侧则该行 missing */
+export function buildSopDetailRows(
+  currentRows: Record<string, unknown>[],
+  lastRows: Record<string, unknown>[],
+  columns: string[],
+) {
+  const tag = (rows: Record<string, unknown>[], dimension: string) =>
+    rows.map(row => ({ ...row, period_dimension: dimension }))
+  const current = buildDetailRows(tag(currentRows, '本期'), columns)
+  const last = buildDetailRows(tag(lastRows, '上期'), columns)
+  const byPair = (rows: DetailRow[]) => {
+    const map = new Map<string, DetailRow>()
+    for (const row of rows) map.set(sopPairKey(row.material, row.supply_unit_code), row)
+    return map
+  }
+  const curByPair = byPair(current.rows)
+  const lastByPair = byPair(last.rows)
+  const pairOrder: string[] = []
+  const seen = new Set<string>()
+  const pushPair = (material: string, supply: string) => {
+    const key = sopPairKey(material, supply)
+    if (seen.has(key)) return
+    seen.add(key)
+    pairOrder.push(key)
+  }
+  for (const row of current.rows) pushPair(row.material, row.supply_unit_code)
+  for (const row of last.rows) pushPair(row.material, row.supply_unit_code)
+
+  const emptyRow = (material: string, supply: string, dimension: string): DetailRow => ({
+    material,
+    supply_unit_code: supply,
+    dimension,
+    missing: true,
+    values: columns.map(() => 0),
+  })
+
+  const merged: DetailRow[] = []
+  for (const key of pairOrder) {
+    const curRow = curByPair.get(key)
+    const lastRow = lastByPair.get(key)
+    const hasCur = detailRowHasQty(curRow)
+    const hasLast = detailRowHasQty(lastRow)
+    if (!hasCur && !hasLast) continue
+    const [material, supply_unit_code] = key.split('\t')
+    const lastLine = hasLast ? { ...lastRow!, dimension: '上期' } : emptyRow(material, supply_unit_code, '上期')
+    const curLine = hasCur ? { ...curRow!, dimension: '本期' } : emptyRow(material, supply_unit_code, '本期')
+    lastLine.pairLead = true
+    curLine.pairTail = true
+    merged.push(lastLine, curLine)
+  }
+  return {
+    rows: merged,
+    total: Math.max(current.total, last.total),
+  }
+}
+
+export function detailCellText(row: DetailRow, value: number) {
+  if (row.missing) return '-'
+  return numberTextRounded(value)
 }
 
 function assertHeaderRules() {

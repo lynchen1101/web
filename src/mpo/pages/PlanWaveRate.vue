@@ -95,10 +95,10 @@
       </div>
       <div
         ref="wrapLv2"
-        class="chart-wrap chart-wrap--trend"
+        class="chart-wrap chart-wrap--trend chart-wrap--trend-tall"
         :class="{ 'is-skeleton': skeleton && !chartsHaveData, 'is-refresh': refreshing }"
       >
-        <div v-show="!chartError" ref="lv2El" class="mpo-trend-chart" style="height: 360px" />
+        <div v-show="!chartError" ref="lv2El" class="mpo-trend-chart" />
         <div class="chart-skel" aria-hidden="true">
           <div class="chart-skel-axis-y" />
           <div class="chart-skel-axis-x" />

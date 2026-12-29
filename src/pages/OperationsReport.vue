@@ -4,7 +4,7 @@ import { useRoute } from "vue-router";
 import { NPagination } from "naive-ui";
 import { api } from "../api";
 import { notifyEmbedReady } from "../embed";
-import { TREND_ROWS, buildDetailRows, buildOperations } from "../boards/operations";
+import { DETAIL_TABS, buildDetailRows, buildOperations, buildSopDetailRows, detailCellText } from "../boards/operations";
 import ReportChart from "../boards/ReportChart.vue";
 import { numberTextRounded } from "../boards/assets";
 import PageSpin from "../components/PageSpin.vue";
@@ -26,7 +26,9 @@ const error = ref("");
 const report = shallowRef<ReturnType<typeof buildOperations>>();
 const demandView = ref<"table" | "trend">("trend");
 const datasetIds = ref<Record<string, number>>({});
-const detailTab = ref<(typeof TREND_ROWS)[number]["type"]>(TREND_ROWS[0].type);
+const detailTab = ref<(typeof DETAIL_TABS)[number]["type"]>(DETAIL_TABS[0].type);
+const sopDetail = computed(() => detailTab.value === "S&OP");
+const detailColspan = computed(() => report.value!.periods.length + 2 + (sopDetail.value ? 1 : 0));
 const detailPage = ref(1);
 const detailPageSize = ref(10);
 const detailTotal = ref(0);
@@ -34,7 +36,7 @@ const detailRows = ref<ReturnType<typeof buildDetailRows>["rows"]>([]);
 const detailLoading = ref(false);
 const detailError = ref("");
 
-const detailDemand = computed(() => TREND_ROWS.find(item => item.type === detailTab.value)?.demand ?? TREND_ROWS[0].demand);
+const detailDemand = computed(() => DETAIL_TABS.find(item => item.type === detailTab.value)?.demand ?? DETAIL_TABS[0].demand);
 
 function lastPeriodOf(current: string) {
   const index = periods.value.indexOf(current);
@@ -62,13 +64,24 @@ async function loadDetails() {
   detailLoading.value = true;
   detailError.value = "";
   try {
-    const { rows } = await api.runDataset(datasetIds.value.details, {}, {
+    const paging = {
       planning_period_code: applied.value,
-      demand_type: detailDemand.value,
       page: String(detailPage.value),
       page_size: String(detailPageSize.value),
-    });
-    const built = buildDetailRows(rows || [], report.value.periods);
+    };
+    let built: ReturnType<typeof buildDetailRows>;
+    if (sopDetail.value) {
+      const [current, last] = await Promise.all([
+        api.runDataset(datasetIds.value.details, {}, { ...paging, demand_type: "本期S&OP" }),
+        api.runDataset(datasetIds.value.details, {}, { ...paging, demand_type: "上期S&OP" }),
+      ]);
+      built = buildSopDetailRows(current.rows || [], last.rows || [], report.value.periods);
+    } else {
+      built = buildDetailRows(
+        (await api.runDataset(datasetIds.value.details, {}, { ...paging, demand_type: detailDemand.value })).rows || [],
+        report.value.periods,
+      );
+    }
     detailRows.value = built.rows;
     detailTotal.value = built.total;
   } catch (e) {
@@ -120,7 +133,7 @@ async function load(refresh = false) {
   }
 }
 
-function onDetailTab(type: (typeof TREND_ROWS)[number]["type"]) {
+function onDetailTab(type: (typeof DETAIL_TABS)[number]["type"]) {
   if (detailTab.value === type) return;
   detailTab.value = type;
   detailPage.value = 1;
@@ -212,7 +225,7 @@ onMounted(() => {
         </div>
         <nav class="report-tabs" role="tablist" aria-label="明细计划类型">
           <button
-            v-for="item in TREND_ROWS"
+            v-for="item in DETAIL_TABS"
             :key="item.type"
             type="button"
             role="tab"
@@ -222,23 +235,29 @@ onMounted(() => {
           >{{ item.type }}</button>
         </nav>
         <p v-if="detailError" class="banner" role="alert">{{ detailError }}</p>
-        <div v-else class="report-scroll detail-scroll" :class="{ 'detail-scroll-y': detailRows.length > 10 }">
-          <table class="weekly-table">
+        <div v-else class="report-scroll detail-scroll" :class="{ 'detail-scroll-y': detailRows.length > 10, 'detail-scroll-sop': sopDetail }">
+          <table class="weekly-table" :class="{ 'sop-detail-table': sopDetail }">
             <thead>
               <tr>
                 <th rowspan="2">物料</th>
                 <th rowspan="2">供应单元</th>
+                <th v-if="sopDetail" rowspan="2">维度</th>
                 <th v-if="report.weeks.length" :colspan="report.weeks.length">周次</th>
                 <th v-if="report.months.length" :colspan="report.months.length">月次</th>
               </tr>
               <tr><th v-for="item in report.periods" :key="item">{{ item }}</th></tr>
             </thead>
             <tbody>
-              <tr v-if="!detailRows.length"><td :colspan="report.periods.length + 2">{{ detailLoading ? "加载中…" : "暂无明细" }}</td></tr>
-              <tr v-for="row in detailRows" :key="row.material + row.supply_unit_code">
-                <td>{{ row.material }}</td>
-                <td>{{ row.supply_unit_code }}</td>
-                <td v-for="(value, i) in row.values" :key="i">{{ numberTextRounded(value) }}</td>
+              <tr v-if="!detailRows.length"><td :colspan="detailColspan">{{ detailLoading ? "加载中…" : "暂无明细" }}</td></tr>
+              <tr
+                v-for="row in detailRows"
+                :key="row.material + row.supply_unit_code + (row.dimension ?? '')"
+                :class="{ 'sop-pair-row': sopDetail, 'sop-pair-row-last': sopDetail && row.pairTail }"
+              >
+                <td v-if="!sopDetail || row.pairLead" :rowspan="sopDetail && row.pairLead ? 2 : undefined" class="detail-pair-col">{{ row.material }}</td>
+                <td v-if="!sopDetail || row.pairLead" :rowspan="sopDetail && row.pairLead ? 2 : undefined" class="detail-pair-col">{{ row.supply_unit_code }}</td>
+                <td v-if="sopDetail" class="detail-dimension-col">{{ row.dimension }}</td>
+                <td v-for="(value, i) in row.values" :key="i" class="detail-qty-col">{{ detailCellText(row, value) }}</td>
               </tr>
             </tbody>
           </table>
@@ -271,7 +290,47 @@ onMounted(() => {
 .weekly-table { width: 100% !important; min-width: max-content !important; table-layout: auto !important; }
 .weekly-table :is(th, td) { min-width: 62px; }
 .weekly-table :is(th, td) { text-align: right; }
-.weekly-table thead tr:first-child th:first-child, .weekly-table tbody td:first-child { text-align: left; min-width: 150px; }
+.weekly-table:not(.sop-detail-table) thead tr:first-child th:first-child,
+.weekly-table:not(.sop-detail-table) tbody td:first-child { text-align: left; min-width: 150px; }
+.weekly-table:not(.sop-detail-table) thead tr:first-child th:nth-child(2),
+.weekly-table:not(.sop-detail-table) tbody td:nth-child(2) { text-align: left; min-width: 100px; }
+.detail-scroll-sop .sop-detail-table thead tr:first-child th:nth-child(1),
+.detail-scroll-sop .sop-detail-table thead tr:first-child th:nth-child(2),
+.detail-scroll-sop .sop-detail-table .detail-pair-col {
+  text-align: center;
+  vertical-align: middle;
+  min-width: 120px;
+}
+.detail-scroll-sop .sop-detail-table thead tr:first-child th:nth-child(3),
+.detail-scroll-sop .sop-detail-table .detail-dimension-col {
+  width: 52px;
+  min-width: 52px;
+  max-width: 52px;
+  text-align: center;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.detail-scroll-sop .sop-detail-table tbody tr.sop-pair-row td {
+  height: 36px;
+  line-height: 36px;
+  padding-block: 0;
+  vertical-align: middle;
+  box-sizing: border-box;
+}
+.detail-scroll-sop .sop-detail-table tbody tr.sop-pair-row .detail-qty-col {
+  line-height: 1.25;
+}
+.detail-scroll-sop .sop-detail-table tbody tr.sop-pair-row-last td {
+  border-bottom: 1px solid #e8edf4;
+}
+.detail-scroll-sop.report-scroll .sop-detail-table .detail-pair-col {
+  width: auto;
+}
+.detail-scroll-sop.report-scroll .sop-detail-table .detail-dimension-col {
+  width: 52px;
+  min-width: 52px;
+  max-width: 52px;
+}
 .detail-box .report-tabs { margin-bottom: 12px; }
 .detail-scroll { margin-top: 4px; height: 424px; overflow-x: scroll; overflow-y: hidden; }
 .detail-scroll-y { overflow-y: scroll; }

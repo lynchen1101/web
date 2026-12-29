@@ -46,7 +46,8 @@
         <span>{{ chartMeta }}</span>
       </div>
       <div v-if="chartError" class="mpo-chart-error">{{ chartError }}</div>
-      <div v-else-if="showChartBlock" class="fulfill-split fulfill-chart-wrap">
+      <div v-else-if="showChartBlock" ref="splitScroll" class="fulfill-body-scroll chart-scroll">
+        <div ref="splitInner" class="fulfill-split fulfill-chart-wrap">
         <table class="detail-table fulfill-meta">
           <thead>
             <tr>
@@ -79,6 +80,7 @@
             </div>
           </div>
         </div>
+        </div>
       </div>
     </section>
   </PageSpin>
@@ -107,6 +109,8 @@ useMpoBoardPage(embed)
 
 const chartEl = ref<HTMLElement | null>(null)
 const wrapChart = ref<HTMLElement | null>(null)
+const splitScroll = ref<HTMLElement | null>(null)
+const splitInner = ref<HTMLElement | null>(null)
 
 const {
   monthKey,
@@ -126,7 +130,7 @@ const {
   showChartBlock,
   setMonth,
   loadRows,
-} = useDemandFulfill({ chartEl, wrapEl: wrapChart, demoSeedOnly })
+} = useDemandFulfill({ chartEl, wrapEl: wrapChart, splitScroll, splitInner, demoSeedOnly })
 
 useMpoHubRefresh(() => loadRows())
 </script>

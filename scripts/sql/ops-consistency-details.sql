@@ -1,5 +1,5 @@
 -- 运营一致性 · 明细按 material + supply_unit_code 汇总后分页
--- 参数：planning_period_code、demand_type、page、page_size
+-- 参数：planning_period_code、demand_type（S&OP 时同时返回上/本期维度）、page、page_size
 with params as (
   select
     btrim(cast(:planning_period_code as text)) as current_period,
@@ -56,6 +56,13 @@ rolled as (
   select
     btrim(d.material) as material,
     btrim(d.supply_unit_code) as supply_unit_code,
+    case
+      when p.demand_type = 'S&OP' then
+        case btrim(d.demand_type)
+          when '本期S&OP' then '本期'
+          when '上期S&OP' then '上期'
+        end
+    end as period_dimension,
     c.bucket_title,
     sum(coalesce(d.bucket_qty, 0)) as bucket_qty
   from themetis_data.project_planning_data d
@@ -65,10 +72,13 @@ rolled as (
   cross join params p
   where d.tenant_id = 100008
     and d.planning_period_code = p.current_period
-    and d.demand_type = p.demand_type
+    and (
+      (p.demand_type = 'S&OP' and btrim(d.demand_type) in ('上期S&OP', '本期S&OP'))
+      or (p.demand_type <> 'S&OP' and btrim(d.demand_type) = p.demand_type)
+    )
     and d.material is not null
     and btrim(d.material) <> ''
-  group by 1, 2, 3
+  group by 1, 2, 3, 4
 ),
 keys as (
   select
@@ -89,6 +99,7 @@ paged as (
 select
   g.material,
   g.supply_unit_code,
+  r.period_dimension,
   r.bucket_title,
   r.bucket_qty,
   (select count(*) from keys) as total_count
@@ -96,4 +107,9 @@ from paged g
 join rolled r
   on r.material = g.material
  and r.supply_unit_code = g.supply_unit_code
-order by g.total_qty desc, g.material, g.supply_unit_code, r.bucket_title
+order by
+  g.total_qty desc,
+  g.material,
+  g.supply_unit_code,
+  case r.period_dimension when '本期' then 0 when '上期' then 1 else 2 end,
+  r.bucket_title
