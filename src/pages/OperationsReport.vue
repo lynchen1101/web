@@ -3,6 +3,7 @@ import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import { NPagination } from "naive-ui";
 import { api } from "../api";
+import { notifyEmbedReady } from "../embed";
 import { TREND_ROWS, buildDetailRows, buildOperations } from "../boards/operations";
 import ReportChart from "../boards/ReportChart.vue";
 import { numberTextRounded } from "../boards/assets";
@@ -134,7 +135,10 @@ watch([detailTab, detailPage, detailPageSize, applied], () => {
   if (applied.value && report.value) loadDetails();
 });
 
-onMounted(() => load());
+onMounted(() => {
+  load();
+  requestAnimationFrame(() => notifyEmbedReady(`/operations/${id}`));
+});
 </script>
 
 <template>

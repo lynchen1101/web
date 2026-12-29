@@ -44,3 +44,9 @@ export function isEmbedView(path: string, embedQuery: unknown) {
   if (!isBoardPath(path) && !isOperationsEntry(path)) return false
   return isEmbedQuery(embedQuery) || isEmbedSession()
 }
+
+/** 嵌入看板首屏绘制完成后通知宿主，供外层做淡入过渡 */
+export function notifyEmbedReady(path: string, status: 'ready' | 'error' = 'ready') {
+  if (window.parent === window) return
+  window.parent.postMessage({ type: 'report-studio:embed-ready', path, status }, '*')
+}

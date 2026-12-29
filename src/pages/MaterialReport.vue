@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, provide, ref, watch } from 'vue'
+import { computed, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { notifyEmbedReady } from '../embed'
 import PrRelease from '../mpo/pages/PrRelease.vue'
 import ForecastRelease from '../mpo/pages/ForecastRelease.vue'
 import CallRelease from '../mpo/pages/CallRelease.vue'
@@ -84,6 +85,10 @@ function onRefresh() {
     refreshing.value = false
   }, 800)
 }
+
+onMounted(() => {
+  requestAnimationFrame(() => notifyEmbedReady('/material'))
+})
 </script>
 
 <template>

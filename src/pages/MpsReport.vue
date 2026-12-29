@@ -138,6 +138,7 @@ import PlanEffectiveness from '../mps/components/PlanEffectiveness.vue'
 import BalanceAnalysis from '../mps/components/BalanceAnalysis.vue'
 import PlanAdjustRatio from '../mps/components/PlanAdjustRatio.vue'
 import { toastMessage, showMpsToast } from '../mps/toast'
+import { notifyEmbedReady } from '../embed'
 import { initColumnResize } from '../mps/columnResize'
 import { dateOfPeriod } from '../mps/constants'
 import { parseNumber } from '../mps/calc'
@@ -203,6 +204,7 @@ let disposeColumnResize: (() => void) | undefined
 
 onMounted(() => {
   if (pageRef.value) disposeColumnResize = initColumnResize(pageRef.value)
+  requestAnimationFrame(() => notifyEmbedReady('/mps'))
 })
 
 onBeforeUnmount(() => {
