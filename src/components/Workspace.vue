@@ -13,20 +13,23 @@ const collapsed = ref(false)
 const operations = ref('')
 const leaving = ref(false)
 const embed = computed(() => isEmbedView(route.path, route.query.embed))
+const screenBoard = computed(() => route.path === '/operations/screen')
 const links = computed(() => [
   { label: '智能问数', to: '/ask', icon: 'M5 6h14M5 12h9M5 18h6m8-8 2 2 4-4' },
   { label: '运营一致性报表', to: operations.value, icon: 'M4 5h16M4 11h9M4 17h6m4-1 3 3 5-6' },
   { label: '主计划运营指标', to: '/mps', icon: 'M4 19V10m5 9V4m5 15v-7m5 7V7' },
   { label: 'MRP 运营指标', to: '/material', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' },
   { label: '加工计划运营指标', to: '/process', icon: 'M3 19h18M4 15l6-7 4 4 6-8' },
+  { label: '运营一致性指挥大屏', to: '/operations/screen', icon: 'M4 5h16v10H4zM8 19h8M12 15v4' },
   { label: '报表管理', to: '/reports', icon: 'M3 4h18v16H3zM3 9h18M9 9v11' },
 ].filter(item => item.to))
 const section = computed(() => links.value.find(item => route.path === item.to)?.label ||
   (route.path === '/reports/params' ? '参数配置'
     : route.path.startsWith('/designer/') ? '报表设计'
-      : route.path.startsWith('/operations') ? '运营一致性报表'
-        : route.path === '/ask' ? '智能问数'
-          : '报表预览'))
+      : route.path === '/operations/screen' ? '运营一致性指挥大屏'
+        : route.path.startsWith('/operations') ? '运营一致性报表'
+          : route.path === '/ask' ? '智能问数'
+            : '报表预览'))
 
 watch(() => route.path, async path => {
   collapsed.value = path.startsWith('/designer/') || window.innerWidth < 540
@@ -82,11 +85,13 @@ async function signOut() {
         </n-dropdown>
       </header>
       <div v-else id="workspace-actions" class="embed-actions"></div>
-      <router-view v-slot="{ Component }">
-        <Transition name="page-fade" mode="out-in">
-          <component :is="Component" :key="route.path" />
-        </Transition>
-      </router-view>
+      <div class="work-body">
+        <router-view v-slot="{ Component }">
+          <Transition name="page-fade" mode="out-in">
+            <component :is="Component" :key="route.path" :class="{ 'screen-route': screenBoard }" />
+          </Transition>
+        </router-view>
+      </div>
     </div>
   </div>
 </template>
@@ -94,6 +99,8 @@ async function signOut() {
 <style scoped>
 .workspace,.work-area { display:flex; height:100%; min-width:0; min-height:0; }
 .work-area { flex:1; flex-direction:column; overflow:hidden; }
+.work-body { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; overflow:hidden; }
+.screen-route { flex:1; min-height:0; min-width:0; }
 .rail { display:flex; flex-direction:column; flex:none; width:clamp(198px,16vw,238px); padding:20px 13px; background:linear-gradient(163deg,#0e1931,#1b2a49); color:#c3cee2; overflow:auto; }
 .rail a { color:inherit; text-decoration:none; display:flex; gap:11px; align-items:center; }
 .wordmark { padding:0 7px; font-size:16px; font-weight:650; color:white !important; }

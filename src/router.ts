@@ -28,6 +28,7 @@ export const router = createRouter({
     { path: '/mps', component: MpsReport },
     { path: '/operations', component: OperationsEntry },
     { path: '/operations/:id(\\d+)', component: () => import('./pages/OperationsReport.vue') },
+    { path: '/operations/screen', component: () => import('./pages/OperationsScreen.vue') },
     { path: '/material', component: MaterialReport },
     { path: '/process', component: () => import('./pages/ProcessReport.vue') },
     { path: '/material-plan/pr', component: PrRelease },
