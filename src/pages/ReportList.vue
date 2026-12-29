@@ -214,7 +214,7 @@ async function duplicate(id: number) {
 
 async function removeSelected() {
   if (!selected.value.length) return
-  if (!window.confirm(`把所选 ${selected.value.length} 张报表移入回收站？`)) return
+  if (!window.confirm(`把所选 ${selected.value.length} 张报表移入回收站，并清理报表下未被其他报表使用的数据集？`)) return
   error.value = ''
   try {
     for (const id of selected.value) await api.deleteReport(id)

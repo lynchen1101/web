@@ -46,6 +46,7 @@ export const router = createRouter({
     { path: '/material-plan/urgent', component: Urgent },
     { path: '/reports', component: ReportList },
     { path: '/reports/params', redirect: '/reports' },
+    { path: '/datasources', component: () => import('./pages/DataSources.vue') },
     { path: '/designer/:id', component: Designer },
     { path: '/preview/:id', component: Preview },
   ],

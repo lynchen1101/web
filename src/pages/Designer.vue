@@ -55,7 +55,7 @@ const datasets = ref<Dataset[]>([])
 const columns = ref<Record<string, string[]>>({})
 const trial = ref<QueryResult | null>(null)
 const extractedParams = ref<string[] | null>(null)
-const tab = ref<'source' | 'dataset' | 'param' | 'chart'>('dataset')
+const tab = ref<'dataset' | 'param' | 'chart'>('dataset')
 const propTab = ref<'content' | 'look' | 'data'>('content')
 const error = ref('')
 const notice = ref('')
@@ -65,14 +65,11 @@ const pageBlock = ref<'table' | 'chart' | 'filter'>('table')
 const blockOver = ref<'table' | 'chart' | 'filter' | null>(null)
 const selection = ref<Range>({ r1: 0, c1: 0, r2: 0, c2: 0 })
 const editing = ref<{ r: number; c: number; text: string } | null>(null)
-const sourceForm = ref({ id: 0, name: '', jdbcUrl: '', username: 'root', password: '', driverClass: 'com.mysql.cj.jdbc.Driver' })
 const datasetForm = ref({ id: 0, name: '', datasourceId: 0, sql: '', kind: 'sql' })
 const paramForm = ref<ReportParam>({ name: '', label: '', type: 'text', defaultValue: '', options: '' })
 const editingParam = ref<string | null>(null)
 const chartForm = ref<ReportChart>({ title: '', type: 'bar', dataset: '', categoryField: '', valueField: '' })
 const editingChart = ref<number | null>(null)
-const tables = ref<string[]>([])
-const tableColumns = ref<string[]>([])
 const formatClipboard = ref<CellStyle | null>(null)
 const dictForm = ref({ name: '', lines: '' })
 const ruleForm = ref<CellRule>({ op: 'gt', value: '', color: '#dc2626', background: '#fee2e2' })
@@ -441,57 +438,10 @@ async function loadCatalog() {
   datasets.value = await api.listReportDatasets(id.value)
 }
 
-function resetSource() {
-  sourceForm.value = { id: 0, name: '', jdbcUrl: '', username: 'root', password: '', driverClass: 'com.mysql.cj.jdbc.Driver' }
-}
-
 function resetDataset() {
-  datasetForm.value = { id: 0, name: '', datasourceId: datasources.value[0]?.id ?? 0, sql: 'SELECT name, age, salary_money FROM demo', kind: 'sql' }
+  datasetForm.value = { id: 0, name: '', datasourceId: datasources.value[0]?.id ?? 0, sql: '', kind: 'sql' }
   trial.value = null
   extractedParams.value = null
-}
-
-async function saveSource() {
-  error.value = ''
-  notice.value = ''
-  const payload: Record<string, string> = {
-    name: sourceForm.value.name,
-    jdbcUrl: sourceForm.value.jdbcUrl,
-    username: sourceForm.value.username,
-    driverClass: sourceForm.value.driverClass,
-  }
-  if (!sourceForm.value.id || sourceForm.value.password) payload.password = sourceForm.value.password
-  try {
-    if (sourceForm.value.id) await api.updateDatasource(sourceForm.value.id, payload)
-    else await api.createDatasource({ ...payload, password: sourceForm.value.password })
-    await loadCatalog()
-    notice.value = '数据源已保存'
-    resetSource()
-  } catch (err) {
-    showError(err, '保存数据源失败')
-  }
-}
-
-function editSource(source: Datasource) {
-  sourceForm.value = { ...source, password: '' }
-}
-
-async function testSource(sourceId?: number) {
-  error.value = ''
-  try {
-    if (sourceId) await api.testDatasource(sourceId)
-    else {
-      await api.testDraft({
-        jdbcUrl: sourceForm.value.jdbcUrl,
-        username: sourceForm.value.username,
-        password: sourceForm.value.password,
-        driverClass: sourceForm.value.driverClass,
-      })
-    }
-    notice.value = '连接成功'
-  } catch (err) {
-    showError(err, '连接失败')
-  }
 }
 
 function resizeColumn(column: number, width: number) {
@@ -508,20 +458,23 @@ function onEditInput(text: string) {
   if (editing.value) editing.value.text = text
 }
 
-async function removeSource(sourceId: number) {
-  if (!window.confirm('删除这个数据源？')) return
-  try {
-    await api.deleteDatasource(sourceId)
-    await loadCatalog()
-  } catch (err) {
-    showError(err, '删除失败')
-  }
-}
-
 async function saveDataset() {
   error.value = ''
+  const datasetName = datasetForm.value.name.trim()
+  if (!datasetName) {
+    showError(new Error('请填写数据集名称'), '请填写数据集名称')
+    return false
+  }
+  if (!datasetForm.value.sql.trim()) {
+    showError(new Error('请填写数据集内容'), '请填写数据集内容')
+    return false
+  }
+  if (datasetForm.value.kind === 'sql' && !Number(datasetForm.value.datasourceId)) {
+    showError(new Error('请选择数据源'), '请选择数据源')
+    return false
+  }
   const payload = {
-    name: datasetForm.value.name,
+    name: datasetName,
     datasourceId: datasetForm.value.kind === 'sql' ? Number(datasetForm.value.datasourceId) : null,
     sql: datasetForm.value.sql,
     kind: datasetForm.value.kind,
@@ -1043,35 +996,6 @@ function clearLink() {
   template.value = next
 }
 
-async function showTables() {
-  if (!sourceForm.value.id) {
-    showError(new Error('先保存数据源'), '没有数据源')
-    return
-  }
-  try {
-    tables.value = await api.listTables(sourceForm.value.id)
-    tableColumns.value = []
-    notice.value = `读取到 ${tables.value.length} 张表`
-  } catch (err) {
-    showError(err, '读取表清单失败')
-  }
-}
-
-async function showTableColumns(table: string) {
-  if (!sourceForm.value.id) return
-  try {
-    tableColumns.value = await api.listColumns(sourceForm.value.id, table)
-    if (!datasetForm.value.id) {
-      datasetForm.value.sql = `SELECT * FROM ${table}`
-      datasetForm.value.kind = 'sql'
-      datasetForm.value.datasourceId = sourceForm.value.id
-    }
-    notice.value = `${table} 有 ${tableColumns.value.length} 个字段`
-  } catch (err) {
-    showError(err, '读取字段失败')
-  }
-}
-
 function openBoard() {
   if (lockedBoard.value) window.location.href = lockedBoard.value
 }
@@ -1128,47 +1052,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <aside class="side">
         <div v-if="isBoardMode" class="tabs">
           <button :class="{ active: tab === 'dataset' }" @click="tab = 'dataset'">数据集</button>
-          <button :class="{ active: tab === 'source' }" @click="tab = 'source'">数据源</button>
           <button v-if="!isBoardMode" :class="{ active: tab === 'param' }" @click="tab = 'param'">参数</button>
           <button v-if="!isBoardMode" :class="{ active: tab === 'chart' }" @click="tab = 'chart'">图表</button>
         </div>
-        <form v-if="isBoardMode && tab === 'source'" class="form" @submit.prevent="saveSource">
-          <div class="field-grid">
-            <label>名称<input v-model="sourceForm.name" /></label>
-            <label>用户名<input v-model="sourceForm.username" /></label>
-            <label class="span-2">JDBC 地址<input v-model="sourceForm.jdbcUrl" placeholder="jdbc:mysql://127.0.0.1:3306/jimureport?useSSL=false&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai" /></label>
-            <label>密码<input v-model="sourceForm.password" type="password" placeholder="留空则保持原密码" /></label>
-            <label>驱动<input v-model="sourceForm.driverClass" /></label>
-            <div class="inline form-actions span-2">
-              <button class="primary">保存</button>
-              <button type="button" @click="testSource(sourceForm.id || undefined)">测试连接</button>
-              <button type="button" @click="showTables">表清单</button>
-              <button type="button" @click="resetSource">新建</button>
-            </div>
-          </div>
-          <div v-if="tables.length" class="chips">
-            <button v-for="table in tables" :key="table" type="button" class="chip" @click="showTableColumns(table)">{{ table }}</button>
-          </div>
-          <p v-if="tableColumns.length" class="help">{{ tableColumns.join(', ') }}。新建数据集时，点表名会把 SELECT * FROM 表名 填进 SQL。</p>
-          <div class="card-list">
-            <div v-for="source in datasources" :key="source.id" class="card" :class="{ selected: source.id === sourceForm.id }" @click="editSource(source)">
-              <b>{{ source.name }}</b>
-              <span class="muted">{{ source.username }}</span>
-              <div class="inline">
-                <button type="button" @click.stop="testSource(source.id)">测试</button>
-                <button type="button" class="danger" @click.stop="removeSource(source.id)">删除</button>
-              </div>
-            </div>
-          </div>
-        </form>
-        <form v-else-if="!isBoardMode || tab === 'dataset'" class="form" @submit.prevent="saveDataset">
+        <form v-if="!isBoardMode || tab === 'dataset'" class="form" @submit.prevent="saveDataset">
           <div v-if="!isBoardMode" class="block-nav">
             <button type="button" :class="{ active: pageBlock === 'filter' }" @click="showBlock('filter')">筛选</button>
             <button type="button" :class="{ active: pageBlock === 'table' }" @click="showBlock('table')">表格</button>
             <button type="button" :class="{ active: pageBlock === 'chart' }" @click="showBlock('chart')">图表</button>
           </div>
           <div class="palette">
-            <p class="palette-hint">{{ isBoardMode ? '把字段拖进中间的画布' : '把字段拖到表格列上，或拖到图表的分类和数值上' }}</p>
+            <p class="palette-hint">{{ isBoardMode ? '当前看板使用的数据集。可在下方修改 SQL 并读取字段。' : '把字段拖到表格列上，或拖到图表的分类和数值上' }}</p>
             <div v-for="dataset in datasets" :key="dataset.id" class="palette-group">
               <button type="button" class="palette-title" :class="{ on: dataset.id === datasetForm.id }" @click="chooseDataset(dataset)">{{ dataset.name }}</button>
               <div class="palette-grid">
@@ -1177,7 +1071,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               <button v-if="!(columns[dataset.name] || []).length" type="button" @click="runDataset(dataset)">读取字段</button>
             </div>
           </div>
-          <details class="editor-fold">
+          <details class="editor-fold" :open="isBoardMode">
             <summary>编辑数据集</summary>
           <p class="help">新建的数据集保存在当前报表下。SQL 用 :参数名。读取字段会先保存当前语句。</p>
           <label>名称<input v-model="datasetForm.name" placeholder="staff" /></label>
@@ -1196,7 +1090,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             </select>
           </label>
           <label>{{ datasetForm.kind === 'sql' ? 'SQL' : datasetForm.kind === 'api' ? '接口地址' : datasetForm.kind === 'csv' ? 'CSV 内容' : 'Bean 名称' }}
-            <textarea v-model="datasetForm.sql" />
+            <textarea v-model="datasetForm.sql" class="sql-editor" :placeholder="datasetForm.kind === 'sql' ? '请输入 SQL，例如 SELECT * FROM table_name' : datasetForm.kind === 'api' ? '请输入接口地址' : datasetForm.kind === 'csv' ? '请输入 CSV 内容' : '请输入 Bean 名称'" />
           </label>
           <div class="inline">
             <button class="primary">保存</button>
@@ -1301,28 +1195,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               <button type="button" class="danger" @click.stop="removeChart(index)">删除</button>
             </div>
           </div>
-        </form>
-        <form v-if="!isBoardMode" class="form" @submit.prevent="saveSource">
-          <details class="editor-fold">
-            <summary>数据源</summary>
-            <label>名称<input v-model="sourceForm.name" /></label>
-            <label>用户名<input v-model="sourceForm.username" /></label>
-            <label>JDBC 地址<input v-model="sourceForm.jdbcUrl" placeholder="jdbc:mysql://127.0.0.1:3306/demo" /></label>
-            <label>密码<input v-model="sourceForm.password" type="password" placeholder="留空则保持原密码" /></label>
-            <label>驱动<input v-model="sourceForm.driverClass" /></label>
-            <div class="inline form-actions">
-              <button class="primary">保存</button>
-              <button type="button" @click="testSource(sourceForm.id || undefined)">测试连接</button>
-              <button type="button" @click="resetSource">新建</button>
-            </div>
-            <div class="card-list">
-              <div v-for="source in datasources" :key="source.id" class="card" :class="{ selected: source.id === sourceForm.id }" @click="editSource(source)">
-                <b>{{ source.name }}</b>
-                <span class="muted">{{ source.username }}</span>
-                <button type="button" class="danger" @click.stop="removeSource(source.id)">删除</button>
-              </div>
-            </div>
-          </details>
         </form>
       </aside>
       <section v-if="!isBoardMode && template" class="stage canvas-shell">
@@ -1670,3 +1542,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     </div>
   </div>
 </template>
+
+<style scoped>
+.sql-editor { min-height: 200px; }
+</style>

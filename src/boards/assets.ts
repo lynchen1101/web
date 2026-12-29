@@ -23,6 +23,7 @@ export interface Chart {
   title: string
   option: ChartOption
   height?: number
+  wide?: boolean
 }
 
 export const numberText = (value: unknown) =>

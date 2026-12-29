@@ -56,9 +56,9 @@ export function filterOptions(tab: Tab, rows: Row[]) {
 
 const metrics: Record<Tab, Field[]> = {
   completion: [['wo_count','工单个数完工率','%'],['wo_qty','工单数量完工率','%'],['total','工单总数']],
-  kitting: [['total','工单总数'],['kit_qty','齐套数'],['kit_rate','齐套率','%'],['overdue','过期工单'],['done','已完工']],
+  kitting: [['total','工单总数'],['kit_qty','齐套数'],['kit_rate','齐套率','%'],['shortage_rate','任务令时欠齐套率','%'],['overdue','过期工单'],['done','已完工']],
   change: [],
-  wip: [['open_days','在制工单日数'],['fg_qty','制成品数量合计'],['start_overdue','开工过期'],['done_overdue','完工过期']],
+  wip: [['open_days','在制工单条目数'],['fg_qty','制造数量合计'],['start_overdue','开工过期工单数（口径内）'],['done_overdue','完工过期工单数（口径内）']],
   unfinished: [['open','未完工工单份数'],['overdue','过期工单数'],['overdue_unfed','过期未开工'],['week_open','本周未完工'],['factories','覆盖工厂数']],
 }
 export const columns: Record<Tab, Field[]> = {
@@ -68,10 +68,8 @@ export const columns: Record<Tab, Field[]> = {
     ['done','完工状态'],['feed','投料状态'],['overdue','是否过期'],['kit','齐套状态'],['planEnd','计划完工日期']],
   change: [],
   wip: [['factory','工厂'],['project','项目'],['metric','指标'],['total','总数'],['s1','延期1天'],['s2','延期2天'],['s3','延期3天'],
-    ['s3p','延期大于3天'],['sUnlisted','未列期数'],['f0','未完工数量'],['f1','延期1天'],['f2','延期2天'],['f3','延期3天'],['f3p','延期大于3天'],['fUnlisted','未列期数']],
-  unfinished: [['factory','工厂'],['open','未完工'],['overdueTotal','已过期'],['odPartial','部分完工'],['odFed','已投料'],['odUnfed','未投料'],
-    ['w0Partial','本周部分'],['w0Fed','本周已投料'],['w0Unfed','本周未投料'],['w1Partial','W1部分'],['w1Fed','W1已投料'],['w1Unfed','W1未投料'],
-    ['w2Partial','W2部分'],['w2Fed','W2已投料'],['w2Unfed','W2未投料']],
+    ['s3p','延期大于3天'],['sUnlisted','未到期数'],['f0','未完工数量'],['f1','延期1天'],['f2','延期2天'],['f3','延期3天'],['f3p','延期大于3天'],['fUnlisted','未到期数']],
+  unfinished: [['factory','工厂'],['open','未完工'],['overdueTotal','已过期'],['partial','部分完工'],['fed','已投料'],['unfed','未投料']],
 }
 
 export function processSummary(tab: Tab, rows: Row[]) {
@@ -107,15 +105,16 @@ export function processSummary(tab: Tab, rows: Row[]) {
     }
   }
   if (tab === 'unfinished') {
-    const names = [...new Set(of('stack').map(r => r.bucket_key))].reverse()
-    const series = ['过期部分完工','过期未完工'].map(name => {
-      const lookup = new Map(of('stack',name).map(row => [row.bucket_key, row.metric_num]))
-      return { name, type:'bar', stack:'工单', barMaxWidth:24, data:names.map(key => Number(lookup.get(key) ?? 0)) }
-    })
-    if (names.length) charts.push({ title:'各工厂过期工单', option: {
-      legend, xAxis:{ type:'value' }, yAxis:{ type:'category', data:names },
-      series:[series[0], { ...series[1], label:{ show:true, position:'right', formatter:({ dataIndex:i }: { dataIndex:number }) => numberText(series[0].data[i] + series[1].data[i]) } }],
-    } })
+    const points = of('stack','过期工单')
+    if (points.length) {
+      const names = points.map(row => row.bucket_key).reverse()
+      const lookup = new Map(points.map(row => [row.bucket_key, row.metric_num]))
+      charts.push({ title:'各工厂过期工单', option:{
+        xAxis:{ type:'value' }, yAxis:{ type:'category', data:names },
+        series:[{ name:'过期工单', type:'bar', barMaxWidth:24,
+          data:names.map(key => Number(lookup.get(key) ?? 0)), label:{ show:true, position:'right' } }],
+      } })
+    }
     const buckets = of('bucket_bar')
     if (buckets.length) charts.push({ title:'过期时长分布', option:{
       xAxis:category(buckets), yAxis:{ type:'value' }, series:[{ type:'bar', data:values(buckets), barMaxWidth:40 }],
@@ -132,7 +131,8 @@ export function processSummary(tab: Tab, rows: Row[]) {
     for (const history of [false, true]) {
       const bars = history ? 'history' : 'task_bar'
       const points = of(bars,'工单量')
-      if (points.length) charts.push({ title:history ? '历史齐套趋势' : '工单齐套情况', option:{
+      if (points.length) charts.push({ title:history ? '历史齐套趋势' : '工单齐套情况',
+        wide:!history, height:history ? undefined : 360, option:{
         legend, xAxis:category(points), yAxis:[{ type:'value' }, percent],
         series:[
           { name:'工单量', type:'bar', data:values(points) },

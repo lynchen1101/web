@@ -432,11 +432,13 @@ onMounted(() => {
             <input type="checkbox" :checked="allVisibleChecked" :disabled="!filteredTables.length" @change="toggleAllVisible" />
             全选
           </label>
-          <n-button v-if="!showBlocked" size="small" :disabled="!checked.length" :loading="saving" @click="blockSelected">屏蔽</n-button>
-          <n-button v-else size="small" :disabled="!checked.length" :loading="saving" @click="unblockSelected">取消屏蔽</n-button>
-          <button type="button" class="toggle" @click="toggleBlockedView">
-            {{ showBlocked ? '返回可用表' : '查看已屏蔽' }}
-          </button>
+          <div class="list-actions">
+            <n-button v-if="!showBlocked" size="small" :disabled="!checked.length" :loading="saving" @click="blockSelected">屏蔽</n-button>
+            <n-button v-else size="small" :disabled="!checked.length" :loading="saving" @click="unblockSelected">取消屏蔽</n-button>
+            <n-button size="small" @click="toggleBlockedView">
+              {{ showBlocked ? '返回可用表' : '查看已屏蔽' }}
+            </n-button>
+          </div>
         </div>
         <p v-if="listing" class="muted pad">正在读取表清单…</p>
         <p v-else-if="!filteredTables.length" class="muted pad">
@@ -587,14 +589,17 @@ onMounted(() => {
 .browser { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 12px; min-height: 560px; }
 .panel { background: #fff; border: 1px solid #e8edf5; border-radius: 12px; }
 .table-list { overflow: auto; max-height: 72vh; padding: 8px; }
-.list-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 6px 10px; border-bottom: 1px solid #eef2f8; margin-bottom: 6px; }
-.check-all { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #5c6b82; }
+.list-tools { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; padding: 4px 6px 10px; border-bottom: 1px solid #eef2f8; margin-bottom: 6px; }
+.check-all { flex: 1; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: #5c6b82; white-space: nowrap; }
+.check-all input { width: auto; margin: 0; flex: none; }
+.list-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex: none; }
+.list-actions :deep(.n-button) { flex: none; }
 .table-list .row { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 6px; align-items: start; border-radius: 8px; padding: 4px 6px; }
 .table-list .row.active, .table-list .row:hover { background: #f2f6ff; }
 .table-list .row.blocked strong { color: #8491a5; }
-.table-list button { width: 100%; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 4px 0; cursor: pointer; display: block; }
-.table-list button strong { display: block; font-size: 13px; color: #1f2a3d; overflow-wrap: anywhere; }
-.table-list button span { display: block; color: #8491a5; font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
+.table-list .row > button { width: 100%; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 4px 0; cursor: pointer; display: block; }
+.table-list .row > button strong { display: block; font-size: 13px; color: #1f2a3d; overflow-wrap: anywhere; }
+.table-list .row > button span { display: block; color: #8491a5; font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
 .detail { padding: 16px; overflow: auto; max-height: 72vh; }
 .detail-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .detail h2 { margin: 0 0 4px; font-size: 18px; }

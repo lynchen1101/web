@@ -44,7 +44,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="report-box">
+  <section class="report-box" :class="{ 'report-wide': chart.wide }">
     <h3>{{ chart.title }}</h3>
     <p v-if="failed" role="alert">图表加载失败，请刷新页面重试。</p>
     <div ref="host" role="img" :aria-label="chart.title" :style="{ height: `${chart.height ?? 280}px` }"></div>

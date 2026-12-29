@@ -867,7 +867,7 @@ function boardRows(id: number) {
     }),
   ]
   if (id === 149) return [
-    ...kpis({ total:1000, kit_qty:962, kit_rate:96.2, overdue:18, done:938 }),
+    ...kpis({ total:1000, kit_qty:962, kit_rate:96.2, shortage_rate:3.8, overdue:18, done:938 }),
     ...['齐套','不齐套'].map((bucket_key,i) => ({grain:'donut', series_key:'齐套 / 不齐套', bucket_key, metric_num:[96.2,3.8][i]})),
     ...trend.flatMap((v,i) => ['工单量','缺料量','齐套率'].map((series_key,j) => ({
       grain:'history', series_key, bucket_key:`W${41+i}`, metric_num:[100,100-v,v][j],
@@ -898,12 +898,12 @@ function boardRows(id: number) {
   ]
   if (id === 152) return [
     ...kpis({ open:40, overdue:18, overdue_unfed:6, week_open:12, factories:3 }),
-    ...factories.flatMap((bucket_key,i) => ['过期部分完工','过期未完工'].map((series_key,j) => ({
-      grain:'stack', series_key, bucket_key, metric_num:[[2,3,1],[4,5,3]][j][i],
-    }))),
+    ...factories.flatMap((bucket_key,i) => ({
+      grain:'stack', series_key:'过期工单', bucket_key, metric_num:[6,8,4][i],
+    })),
     ...['1 天','2 天','3 天','超过 3 天'].map((bucket_key,i) => ({ grain:'bucket_bar', bucket_key, metric_num:[9,4,3,2][i] })),
-    ...factories.map((factory,i) => ({grain:'matrix',attrs:{ ...dimension(i),factory,open:[13,16,11][i],overdueTotal:[6,8,4][i],
-      odPartial:[2,3,1][i],odFed:[2,3,1][i],odUnfed:2,w0Partial:1,w0Fed:2,w0Unfed:1,w1Partial:1,w1Fed:1,w1Unfed:0,w2Partial:0,w2Fed:[1,2,1][i],w2Unfed:0 }})),
+    ...factories.map((factory,i) => ({grain:'matrix',attrs:{ ...dimension(i),factory,open:[40,38,35][i],overdueTotal:[18,16,10][i],
+      partial:[2,3,1][i],fed:[35,30,28][i],unfed:[5,8,7][i] }})),
   ]
   if (id === 10) return trend.flatMap((v,i) => {
     const bucket_key = `2026-${String(i+4).padStart(2,'0')}`

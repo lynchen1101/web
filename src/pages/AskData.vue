@@ -519,31 +519,15 @@ function stageIndex(id: string) {
         <button type="submit" :disabled="loading || !question.trim()">提问</button>
       </form>
     </section>
-    <aside class="ask-side">
-      <h2>已发布指标</h2>
-      <p>{{ catalog.description || '先匹配指标口径；未覆盖的问题再按元数据查询。' }} 版本 {{ catalog.semanticVersion || catalog.version || '—' }}</p>
-      <button
-        v-for="metric in catalog.metrics"
-        :key="metric.id"
-        type="button"
-        class="ask-metric"
-        @click="ask(metric.sampleQuestions?.[0] || metric.title)"
-      >
-        <b>{{ metric.title }}</b>
-        <small>{{ metric.domain }} · {{ metric.certified ? '认证口径' : '探索口径' }}</small>
-        <span>{{ metric.formula }}</span>
-      </button>
-    </aside>
   </div>
 </template>
 
 <style scoped>
-.ask-page { display:grid; grid-template-columns:240px minmax(0,1fr) 280px; height:100%; min-height:0; background:var(--color-background); }
-.ask-history, .ask-side { overflow:auto; padding:20px 16px; background:#fff; }
+.ask-page { display:grid; grid-template-columns:240px minmax(0,1fr); height:100%; min-height:0; background:var(--color-background); }
+.ask-history { overflow:auto; padding:20px 16px; background:#fff; }
 .ask-history { border-right:1px solid var(--color-border); }
-.ask-side { border-left:1px solid var(--color-border); }
 .ask-history-head { display:flex; justify-content:space-between; gap:8px; align-items:center; }
-.ask-history h2, .ask-side h2 { margin:16px 0 8px; font-size:16px; }
+.ask-history h2 { margin:16px 0 8px; font-size:16px; }
 .ask-history-head h2 { margin:0; }
 .ask-history-item { display:flex; flex-direction:column; gap:4px; width:100%; margin-top:8px; padding:10px; border:1px solid var(--color-border); border-radius:10px; background:#fff; text-align:left; cursor:pointer; }
 .ask-history-item.active { border-color:var(--color-primary); }
@@ -551,7 +535,7 @@ function stageIndex(id: string) {
 .ask-main { display:flex; flex-direction:column; min-width:0; min-height:0; padding:20px 24px 16px; }
 .ask-head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
 .ask-head h1 { margin:0; font-size:22px; color:var(--color-heading); }
-.ask-head p, .ask-side p { margin:6px 0 0; color:var(--color-muted-foreground); }
+.ask-head p { margin:6px 0 0; color:var(--color-muted-foreground); }
 .ask-reset, .ask-history-head button, .ask-chart-bar button, .ask-actions button { height:32px; padding:0 12px; border:1px solid var(--color-border); border-radius:8px; background:#fff; cursor:pointer; }
 .ask-scope { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:flex-end; }
 .ask-scope-note { font-size:12px; color:var(--color-muted-foreground); }
@@ -560,7 +544,7 @@ function stageIndex(id: string) {
 .ask-confirm pre { margin:8px 0 0; padding:10px; overflow:auto; background:#0f172a; color:#e2e8f0; border-radius:8px; font-size:12px; }
 .ask-empty { margin-top:18px; padding:16px; background:var(--color-card); border:1px solid var(--color-border); border-radius:12px; }
 .ask-samples { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
-.ask-samples button, .ask-metric, .ask-composer button, .ask-clarify button { border:1px solid var(--color-border); background:#fff; color:var(--color-foreground); cursor:pointer; }
+.ask-samples button, .ask-composer button, .ask-clarify button { border:1px solid var(--color-border); background:#fff; color:var(--color-foreground); cursor:pointer; }
 .ask-samples button { padding:7px 10px; border-radius:999px; }
 .ask-thread { flex:1; min-height:0; overflow:auto; margin:16px 0; display:flex; flex-direction:column; gap:12px; }
 .ask-msg { display:flex; }
@@ -603,15 +587,8 @@ th { background:var(--color-muted); }
 .ask-composer input { flex:1; height:40px; padding:0 12px; border:1px solid var(--color-border-strong); border-radius:8px; }
 .ask-composer button { height:40px; padding:0 16px; border:0; border-radius:8px; background:var(--color-primary); color:#fff; }
 .ask-composer button:disabled { opacity:.5; cursor:not-allowed; }
-.ask-metric { display:flex; flex-direction:column; gap:4px; width:100%; margin-top:10px; padding:10px; border-radius:10px; text-align:left; }
-.ask-metric small, .ask-metric span { color:var(--color-muted-foreground); }
-.ask-metric span { font-size:12px; line-height:1.45; }
-@media (max-width: 1200px) {
-  .ask-page { grid-template-columns:minmax(0,1fr) 280px; }
-  .ask-history { display:none; }
-}
 @media (max-width: 980px) {
   .ask-page { grid-template-columns:1fr; }
-  .ask-side { display:none; }
+  .ask-history { display:none; }
 }
 </style>

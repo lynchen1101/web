@@ -17,6 +17,7 @@ const keyword = ref('')
 const showCreate = ref(false)
 const creating = ref(false)
 const form = ref({ id: '', title: '', domain: 'MRP运营' })
+const createError = ref('')
 
 const statusOptions = [
   { label: '全部状态', value: '' },
@@ -48,21 +49,39 @@ async function load() {
 }
 
 async function createMetric() {
+  const id = form.value.id.trim()
+  const title = form.value.title.trim()
+  const domain = form.value.domain.trim()
+  if (!/^[a-z][a-z0-9_]{1,62}$/.test(id)) {
+    createError.value = '指标 ID 需为小写字母开头，2–63 位小写字母、数字或下划线'
+    return
+  }
+  if (!title || !domain) {
+    createError.value = '业务名和领域不能为空'
+    return
+  }
   creating.value = true
-  error.value = ''
+  createError.value = ''
   try {
     const created = await api.createSemanticMetric({
-      id: form.value.id.trim(),
-      title: form.value.title.trim(),
-      domain: form.value.domain.trim(),
+      id,
+      title,
+      domain,
     })
     showCreate.value = false
+    form.value = { id: '', title: '', domain: 'MRP运营' }
     await router.push(`/semantic/metrics/${created.id}`)
   } catch (err) {
-    error.value = err instanceof Error ? err.message : '新建失败'
+    createError.value = err instanceof Error ? err.message : '新建失败'
   } finally {
     creating.value = false
   }
+}
+
+function openCreate() {
+  form.value = { id: '', title: '', domain: 'MRP运营' }
+  createError.value = ''
+  showCreate.value = true
 }
 
 function statusText(value: string) {
@@ -82,13 +101,13 @@ onMounted(() => {
       <n-button quaternary @click="router.push('/semantic/releases')">发布记录</n-button>
       <n-button quaternary @click="router.push('/semantic/llm')">大模型</n-button>
       <n-button quaternary @click="router.push('/semantic/docs')">文档知识</n-button>
-      <n-button type="primary" @click="showCreate = true">新建指标</n-button>
+      <n-button type="primary" @click="openCreate">新建指标</n-button>
     </Teleport>
 
     <p v-if="error" class="banner">{{ error }}</p>
     <div class="list-head">
       <div>
-        <h1>语义层指标</h1>
+        <h1>语义中心指标</h1>
         <p class="muted">维护口径、样例和发布版本。当前发布版 {{ overview?.publishedVersion || '—' }}</p>
       </div>
     </div>
@@ -142,8 +161,10 @@ onMounted(() => {
     <n-modal v-model:show="showCreate" preset="card" title="新建指标" style="max-width: 480px">
       <div class="form">
         <label>指标 ID <n-input v-model:value="form.id" placeholder="如 supplier_ontime_rate" /></label>
+        <p class="hint">小写字母开头，2–63 位小写字母、数字或下划线</p>
         <label>业务名 <n-input v-model:value="form.title" placeholder="显示名称" /></label>
         <label>领域 <n-input v-model:value="form.domain" placeholder="如 MRP运营" /></label>
+        <p v-if="createError" class="create-error">{{ createError }}</p>
       </div>
       <template #footer>
         <n-button @click="showCreate = false">取消</n-button>
@@ -182,6 +203,9 @@ onMounted(() => {
 }
 .actions button { border: 0; background: transparent; color: #3167f6; cursor: pointer; }
 .form label { display: block; margin-bottom: 14px; font-size: 13px; color: #5c6b82; }
+.form label:has(+ .hint) { margin-bottom: 4px; }
+.hint { margin: 0 0 12px; color: #8491a5; font-size: 12px; }
+.create-error { margin: 0 0 12px; color: #c2410c; font-size: 13px; }
 .form :deep(.n-input) { margin-top: 6px; }
 code { font-size: 13px; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; }
 </style>
