@@ -12,7 +12,7 @@
 
     <!-- 一、计划量周分布 -->
     <section v-if="activeSection === 'bal-weeks'" id="bal-weeks" class="mps-section mps-anchor-section">
-      <SectionTitle title="一、计划量周分布" />
+      <SectionTitle title="计划量周分布" />
       <div class="mps-card mps-dist-card">
         <h3 class="mps-chart-title">按自然周的计划量分布（件，标注为占比，颜色区分月份）</h3>
         <ChartBar
@@ -67,7 +67,7 @@
 
     <!-- 二、项目级均衡性 -->
     <section v-if="activeSection === 'bal-projects'" id="bal-projects" class="mps-section mps-anchor-section">
-      <SectionTitle title="二、项目级均衡性" />
+      <SectionTitle title="项目级均衡性" />
       <h3 class="mps-table-title">评级分布</h3>
       <div class="mps-card mps-rating-card">
         <h3 class="mps-chart-title">项目评级分布（个）</h3>

@@ -34,7 +34,7 @@
           <MpsAnchorNav v-model="activeVolSection" :items="volatilityAnchors" aria-label="波动率分析区块导航" />
 
           <section v-if="activeVolSection === 'vol-dist'" id="vol-dist" class="mps-section mps-anchor-section">
-            <SectionTitle title="一、波动率分布" />
+            <SectionTitle title="波动率分布" />
             <div class="mps-card mps-dist-card">
               <h3 class="mps-chart-title">
                 波动率区间分布（{{ dataset.distributionTotal }} 条有需求物料，标注为占比）

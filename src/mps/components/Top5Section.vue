@@ -1,6 +1,6 @@
 <template>
   <section id="vol-top5" class="mps-section mps-anchor-section">
-    <SectionTitle title="三、各产品线高波动项目 TOP5">
+    <SectionTitle title="各产品线高波动项目 TOP5">
       <template #actions>
         <button type="button" class="mps-btn-ghost" @click="exportTop5Csv">导出 Excel 明细</button>
       </template>

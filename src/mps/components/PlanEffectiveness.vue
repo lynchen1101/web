@@ -21,7 +21,7 @@
 
     <!-- 一、分周计划摆放对比 -->
     <section v-if="activeSection === 'eff-weekly'" id="eff-weekly" class="mps-section mps-anchor-section">
-      <SectionTitle :title="`一、分周计划摆放对比（${entityLabel}）`" />
+      <SectionTitle :title="`分周计划摆放对比（${entityLabel}）`" />
       <div class="mps-card mps-chart-panel">
         <h3 class="mps-panel-title">各周计划量与累计量</h3>
         <ComboBarLine
@@ -42,7 +42,7 @@
 
     <!-- 二、有效性分布与问题类型 -->
     <section v-if="activeSection === 'eff-dist'" id="eff-dist" class="mps-section mps-anchor-section">
-      <SectionTitle title="二、有效性分布与问题类型" />
+      <SectionTitle title="有效性分布与问题类型" />
       <div class="mps-plan-two-col">
         <article class="mps-card mps-chart-panel">
           <h3 class="mps-panel-title">物料有效性分布（{{ effectivenessTotal }} 个有量物料）</h3>
@@ -94,7 +94,7 @@
 
     <!-- 三、单个项目看明细 -->
     <section v-if="activeSection === 'eff-project'" id="eff-project" class="mps-section mps-anchor-section">
-      <SectionTitle title="三、单个项目看明细" />
+      <SectionTitle title="单个项目看明细" />
       <div class="mps-card mps-plan-project-card">
         <div class="mps-project-selector">
           <label>
@@ -181,7 +181,7 @@
 
     <!-- 四、物料明细 -->
     <section v-if="activeSection === 'eff-materials'" id="eff-materials" class="mps-section mps-anchor-section">
-      <SectionTitle title="四、物料明细" />
+      <SectionTitle title="物料明细" />
 
       <div class="mps-table-card mps-detail-card">
         <MpsFilterBar aria-label="物料明细筛选">

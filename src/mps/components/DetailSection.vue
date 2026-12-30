@@ -1,6 +1,6 @@
 <template>
   <section id="vol-detail" class="mps-section mps-anchor-section">
-    <SectionTitle title="四、波动明细">
+    <SectionTitle title="波动明细">
       <template #actions>
         <button type="button" class="mps-btn-ghost" @click="exportDetailCsv">导出 Excel 明细</button>
         <button type="button" class="mps-btn-light" @click="$emit('generate-report')">生成图形报告</button>

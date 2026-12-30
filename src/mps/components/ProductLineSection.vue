@@ -1,6 +1,6 @@
 <template>
   <section id="vol-lines" class="mps-section mps-anchor-section">
-    <SectionTitle title="二、各产品线" />
+    <SectionTitle title="各产品线" />
 
     <div class="mps-chart-grid">
       <article class="mps-card mps-chart-card">
