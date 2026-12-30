@@ -903,7 +903,10 @@ function boardRows(id: number) {
     })),
     ...['1 天','2 天','3 天','超过 3 天'].map((bucket_key,i) => ({ grain:'bucket_bar', bucket_key, metric_num:[9,4,3,2][i] })),
     ...factories.map((factory,i) => ({grain:'matrix',attrs:{ ...dimension(i),factory,open:[40,38,35][i],overdueTotal:[18,16,10][i],
-      partial:[2,3,1][i],fed:[35,30,28][i],unfed:[5,8,7][i] }})),
+      partial:[2,3,1][i],fed:[35,30,28][i],unfed:[5,8,7][i],
+      w0Partial:[1,2,1][i],w0Fed:[8,9,7][i],w0Unfed:[2,1,2][i],
+      w1Partial:[2,1,0][i],w1Fed:[10,8,6][i],w1Unfed:[1,2,3][i],
+      w2Partial:[1,2,0][i],w2Fed:[9,7,5][i],w2Unfed:[2,1,1][i] }})),
   ]
   if (id === 10) return trend.flatMap((v,i) => {
     const bucket_key = `2026-${String(i+4).padStart(2,'0')}`

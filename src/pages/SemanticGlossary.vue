@@ -143,6 +143,7 @@ onMounted(() => {
       <article v-for="(item, index) in draft.terms" :key="index" class="card">
         <label>术语 <n-input v-model:value="item.term" /></label>
         <label>定义 <n-input v-model:value="item.definition" type="textarea" :rows="2" /></label>
+        <label>绑定指标 ID（可选） <n-input v-model:value="item.metricId" placeholder="留空则不参与指标匹配" /></label>
       </article>
       <n-button @click="addTerm">新增术语</n-button>
     </section>

@@ -69,7 +69,10 @@ export const columns: Record<Tab, Field[]> = {
   change: [],
   wip: [['factory','工厂'],['project','项目'],['metric','指标'],['total','总数'],['s1','延期1天'],['s2','延期2天'],['s3','延期3天'],
     ['s3p','延期大于3天'],['sUnlisted','未到期数'],['f0','未完工数量'],['f1','延期1天'],['f2','延期2天'],['f3','延期3天'],['f3p','延期大于3天'],['fUnlisted','未到期数']],
-  unfinished: [['factory','工厂'],['open','未完工'],['overdueTotal','已过期'],['partial','部分完工'],['fed','已投料'],['unfed','未投料']],
+  unfinished: [['factory','工厂'],['open','未完工'],['overdueTotal','已过期'],['partial','部分完工'],['fed','已投料'],['unfed','未投料'],
+    ['w0Partial','本周部分'],['w0Fed','本周已投料'],['w0Unfed','本周未投料'],
+    ['w1Partial','W1部分'],['w1Fed','W1已投料'],['w1Unfed','W1未投料'],
+    ['w2Partial','W2部分'],['w2Fed','W2已投料'],['w2Unfed','W2未投料']],
 }
 
 export function processSummary(tab: Tab, rows: Row[]) {
