@@ -18,6 +18,7 @@ where workbench_code = 'PROJECT_PLANNING'
   )
 order by
   planning_type_sort nulls last,
+  demand_type,
   planning_type,
   demand_type_sort nulls last,
   demand_object_sort nulls last
