@@ -7,16 +7,10 @@
         :period="period"
         :updated-at="updatedAt"
         :active-tab="activeTab"
-        :range-mode="activeTab === '多期趋势'"
-        :range-start="rangeStart"
-        :range-end="rangeEnd"
-        :range-options="TREND_RANGE_OPTIONS"
         :period-options="headerPeriodOptions"
         :status-text="headerStatusText"
         @update:entity="entity = $event"
         @update:period="period = $event"
-        @update:range-start="rangeStart = $event"
-        @update:range-end="rangeEnd = $event"
         @update:active-tab="onTabChange"
         @refresh="onRefresh"
         @upload="showToast('上传数据功能待接入')"
@@ -76,15 +70,6 @@
         </template>
       </template>
 
-      <MultiPeriodTrend
-        v-else-if="activeTab === '多期趋势'"
-        :entity="entity"
-        :start="rangeStartDate"
-        :end="rangeEndDate"
-        :refresh-key="refreshToken"
-        @loading="onTabLoading"
-        @loaded="onTabLoaded"
-      />
       <PlanEffectiveness
         v-else-if="activeTab === '计划有效性'"
         :entity="entity"
@@ -101,19 +86,6 @@
         @loading="onTabLoading"
         @loaded="onTabLoaded"
       />
-      <PlanAdjustRatio
-        v-else-if="activeTab === '主计划调整比例'"
-        :entity="entity"
-        :period="periodDate"
-        :refresh-key="refreshToken"
-        @loading="onTabLoading"
-        @loaded="onTabLoaded"
-      />
-
-      <div v-else class="mps-card mps-placeholder">
-        <h3>{{ activeTab }}</h3>
-        <p>该分析模块尚未开放，当前版本先完成「波动率分析」，敬请期待。</p>
-      </div>
     </div>
 
     <transition name="mps-toast">
@@ -132,18 +104,29 @@ import ChartBar, { type BarChartItem } from '../mps/components/ChartBar.vue'
 import ProductLineSection from '../mps/components/ProductLineSection.vue'
 import Top5Section from '../mps/components/Top5Section.vue'
 import DetailSection from '../mps/components/DetailSection.vue'
-import MultiPeriodTrend from '../mps/components/MultiPeriodTrend.vue'
 import MpsAnchorNav from '../mps/components/MpsAnchorNav.vue'
 import PlanEffectiveness from '../mps/components/PlanEffectiveness.vue'
 import BalanceAnalysis from '../mps/components/BalanceAnalysis.vue'
-import PlanAdjustRatio from '../mps/components/PlanAdjustRatio.vue'
 import { toastMessage, showMpsToast } from '../mps/toast'
 import { notifyEmbedReady } from '../embed'
 import { initColumnResize } from '../mps/columnResize'
 import { dateOfPeriod } from '../mps/constants'
 import { parseNumber } from '../mps/calc'
-import { fetchBalancePeriodOptions, fetchPeriodOptions, fetchVolatilityAnalysis } from '../mps/mpsApi'
-import { toKpiItem, type MpsPeriodOption } from '../mps/apiTypes'
+import {
+  fetchBalancePeriodOptions,
+  fetchValidityPeriodOptions,
+  fetchVolatilityAnalysisData,
+  fetchVolatilityDetail,
+  fetchVolatilityPeriodOptions,
+  fetchVolatilityProductLines,
+  fetchVolatilityProjects,
+} from '../mps/mpsApi'
+import { buildVolatilityDetailRows } from '../mps/volatilityDetailAdapter'
+import { buildVolatilityDistribution } from '../mps/volatilityDistributionAdapter'
+import { buildVolatilityKpis } from '../mps/volatilityKpiAdapter'
+import { buildVolatilityProductLines } from '../mps/volatilityProductLineAdapter'
+import { buildVolatilityTopGroups } from '../mps/volatilityTop5Adapter'
+import type { MpsPeriodOption } from '../mps/apiTypes'
 import type { MpsDataset, MpsEntity } from '../mps/types'
 import '../mps/mps.css'
 
@@ -167,28 +150,20 @@ const refreshToken = ref(0)
 const dataset = ref<MpsDataset | null>(null)
 const toast = toastMessage
 
-const analysisPeriodOptions = ref<string[]>([])
+const volatilityPeriodOptions = ref<string[]>([])
 const balancePeriodOptions = ref<string[]>([])
 const planPeriodOptions = ref<string[]>([])
-const TREND_RANGE_OPTIONS = ref<string[]>([])
 
 const periodDate = computed(() => dateOfPeriod(period.value))
 
-const rangeStart = ref('')
-const rangeEnd = ref('')
-const rangeStartDate = computed(() => dateOfPeriod(rangeStart.value))
-const rangeEndDate = computed(() => dateOfPeriod(rangeEnd.value))
 const refreshing = computed(() => loading.value || tabLoading.value)
 
-const periodReady = computed(() => {
-  if (activeTab.value === '多期趋势') return Boolean(rangeStartDate.value && rangeEndDate.value)
-  return Boolean(periodDate.value)
-})
+const periodReady = computed(() => Boolean(periodDate.value))
 
 const headerPeriodOptions = computed(() => {
   if (activeTab.value === '计划有效性') return planPeriodOptions.value
   if (activeTab.value === '均衡性分析') return balancePeriodOptions.value
-  return analysisPeriodOptions.value
+  return volatilityPeriodOptions.value
 })
 
 const headerStatusText = computed(() => {
@@ -217,7 +192,7 @@ function onTabChange(tab: string) {
     ? planPeriodOptions.value
     : tab === '均衡性分析'
       ? balancePeriodOptions.value
-      : analysisPeriodOptions.value
+      : volatilityPeriodOptions.value
   if (options.length && !options.includes(period.value)) {
     period.value = options[0]
   }
@@ -239,26 +214,25 @@ async function loadPeriodOptions() {
   optionsLoading.value = true
   periodError.value = ''
   try {
-    const [rows, balanceRows] = await Promise.all([
-      fetchPeriodOptions(entity.value),
+    const [balanceRows, volatilityRows, validityRows] = await Promise.all([
       fetchBalancePeriodOptions(entity.value).catch(() => []),
+      fetchVolatilityPeriodOptions().catch(() => []),
+      fetchValidityPeriodOptions().catch(() => []),
     ])
-    analysisPeriodOptions.value = optionsForScope(rows, 'analysis', false)
+    volatilityPeriodOptions.value = optionsForScope(volatilityRows, 'volatility', false)
     balancePeriodOptions.value = optionsForScope(balanceRows, 'balance', false)
-    planPeriodOptions.value = optionsForScope(rows, 'effectiveness', false)
-    const trendDates = Array.from(new Set(
-      rows.filter((row) => row.scope === 'trend' && row.periodDate).map((row) => row.periodDate),
-    )).sort((a, b) => a.localeCompare(b))
-    TREND_RANGE_OPTIONS.value = trendDates.map((date) => {
-      const [, month, day] = date.split('-')
-      return `${date}（WK1 ${month}/${day}）`
-    })
-    if (!rows.length) periodError.value = '暂无可用期次数据'
+    planPeriodOptions.value = optionsForScope(validityRows, 'validity', false)
+    if (
+      !volatilityPeriodOptions.value.length &&
+      !balancePeriodOptions.value.length &&
+      !planPeriodOptions.value.length
+    ) {
+      periodError.value = '暂无可用期次数据'
+    }
   } catch (ex) {
-    analysisPeriodOptions.value = []
+    volatilityPeriodOptions.value = []
     balancePeriodOptions.value = []
     planPeriodOptions.value = []
-    TREND_RANGE_OPTIONS.value = []
     periodError.value = ex instanceof Error ? ex.message : '加载期次列表失败'
   } finally {
     optionsLoading.value = false
@@ -277,16 +251,6 @@ watch(
   { immediate: true },
 )
 
-watch(
-  TREND_RANGE_OPTIONS,
-  (options) => {
-    if (!options.length) return
-    if (!options.includes(rangeStart.value)) rangeStart.value = options[0]
-    if (!options.includes(rangeEnd.value)) rangeEnd.value = options[options.length - 1]
-  },
-  { immediate: true },
-)
-
 function nowDateTime() {
   const now = new Date()
   const pad = (value: number) => String(value).padStart(2, '0')
@@ -298,25 +262,26 @@ async function loadVolatility() {
   loading.value = true
   error.value = ''
   try {
-    const response = await fetchVolatilityAnalysis(entity.value, periodDate.value)
+    const [detailSource, projectSource, productLineSource, distributionSource] =
+      await Promise.all([
+        fetchVolatilityDetail(entity.value, periodDate.value).catch(() => []),
+        fetchVolatilityProjects(entity.value, periodDate.value).catch(() => []),
+        fetchVolatilityProductLines(entity.value, periodDate.value).catch(() => []),
+        fetchVolatilityAnalysisData(entity.value, periodDate.value).catch(() => []),
+      ])
+    const detailRows = buildVolatilityDetailRows(detailSource, entity.value)
+    const { distributionTotal, distribution } = buildVolatilityDistribution(distributionSource)
     dataset.value = {
-      kpis: (response.kpi ?? []).map(toKpiItem),
-      distributionTotal: response.distributionTotal,
-      distribution: (response.distribution ?? []).map((bucket, index) => ({
+      kpis: buildVolatilityKpis(detailSource, entity.value),
+      distributionTotal,
+      distribution: distribution.map((bucket, index) => ({
         ...bucket,
         color: bucket.color || DISTRIBUTION_COLORS[index % DISTRIBUTION_COLORS.length],
       })),
       distributionNote: '',
-      productLines: response.productLines ?? [],
-      topGroups: response.topGroups ?? [],
-      detailRows: (response.detailRows ?? []).map((row) => ({
-        ...row,
-        version: row.version ?? '',
-        reason: row.reason ?? '',
-        note: row.note ?? '',
-        reasonAuthor: row.reasonAuthor ?? undefined,
-        reasonAt: row.reasonAt ?? undefined,
-      })),
+      productLines: buildVolatilityProductLines(productLineSource, entity.value),
+      topGroups: buildVolatilityTopGroups(projectSource, detailRows, entity.value),
+      detailRows,
       updatedAt: nowDateTime(),
     }
     updatedAt.value = dataset.value.updatedAt

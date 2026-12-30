@@ -70,8 +70,8 @@
                 <td rowspan="2" class="mps-row-num">{{ (page - 1) * pageSize + index + 1 }}</td>
                 <td rowspan="2" class="align-left mps-detail-code-cell">
                   <div class="mps-code">{{ row.code }}</div>
-                  <div class="mps-code-name">{{ row.name }}</div>
-                  <div class="mps-code-version">{{ row.version }}</div>
+                  <div v-if="row.name" class="mps-code-name">{{ row.name }}</div>
+                  <div v-if="row.version" class="mps-code-version">{{ row.version }}</div>
                 </td>
                 <td rowspan="2">{{ row.productLine }}</td>
                 <td rowspan="2">{{ row.projectCode }}</td>
@@ -86,10 +86,18 @@
                   {{ fmtInt(value) }}
                 </td>
                 <td class="mps-total-cell">{{ fmtInt(row.totalCurrent) }}</td>
-                <td rowspan="2" class="mps-vol-cell" :class="{ 'is-high': row.highVol }">
-                  {{ row.volatility.toFixed(1) }}%
+                <td
+                  rowspan="2"
+                  class="mps-vol-cell"
+                  :class="{ 'is-high': row.highVol && !row.excluded, 'is-excluded': row.excluded }"
+                >
+                  <template v-if="row.excluded">不计入</template>
+                  <template v-else>{{ row.volatility.toFixed(1) }}%</template>
                 </td>
-                <td rowspan="2" class="mps-impact-cell">{{ row.impact.toFixed(2) }} pt</td>
+                <td rowspan="2" class="mps-impact-cell">
+                  <template v-if="row.excluded">—</template>
+                  <template v-else>{{ row.impact.toFixed(2) }} pt</template>
+                </td>
                 <td rowspan="2" class="mps-ratio-cell">
                   <div :class="row.calcVolRatio >= 0 ? 'text-up' : 'text-down'">
                     {{ fmtSignedPct(row.calcVolRatio) }}
@@ -151,6 +159,7 @@
             已选原因 <b class="text-up">{{ totals.reasonCount }}</b> 个，高波动未选
             <b class="text-up">{{ totals.highVolEmpty }}</b> 个
           </span>
+          <span v-if="totals.excluded">不计入 <b>{{ totals.excluded }}</b> 个</span>
         </div>
 
         <MpsPagination
@@ -179,7 +188,7 @@ import {
   fmtWeekDate,
 } from '../calc'
 import { REASON_OPTIONS } from '../constants'
-import { deleteReasonEdit, saveReasonEdit } from '../mpsApi'
+import { saveVolatilityDetailEdit } from '../mpsApi'
 import { showMpsToast } from '../toast'
 import { downloadCsvFile } from '../downloadFile'
 import type { DetailRow, MpsEntity } from '../types'
@@ -260,6 +269,7 @@ const volatilityFilterOptions = [
   { label: '高波动 ≥10%', value: 'high' },
   { label: '中低波动', value: 'low' },
   { label: '波动为 0%', value: 'zero' },
+  { label: '不计入', value: 'excluded' },
 ]
 const reasonFilterOptions = [
   { label: '全部', value: 'all' },
@@ -289,9 +299,12 @@ const filtered = computed(() => {
     if (applied.code !== 'all' && row.code !== applied.code) return false
     if (applied.description !== 'all' && row.name !== applied.description) return false
     if (applied.planner !== 'all' && row.planner !== applied.planner) return false
-    if (applied.volFilter === 'high' && !row.highVol) return false
-    if (applied.volFilter === 'low' && (row.highVol || row.volatility <= 0)) return false
-    if (applied.volFilter === 'zero' && row.volatility !== 0) return false
+    if (applied.volFilter === 'high' && (row.excluded || !row.highVol)) return false
+    if (applied.volFilter === 'low' && (row.excluded || row.highVol || row.volatility <= 0)) {
+      return false
+    }
+    if (applied.volFilter === 'zero' && (row.excluded || row.volatility !== 0)) return false
+    if (applied.volFilter === 'excluded' && !row.excluded) return false
     if (applied.reasonFilter === 'filled' && !row.reason) return false
     if (applied.reasonFilter === 'empty' && row.reason) return false
     if (
@@ -307,15 +320,20 @@ const filtered = computed(() => {
 
   return list.sort((a, b) => {
     switch (applied.sortBy) {
-      case 'vol_desc':
+      case 'vol_desc': {
+        if (Boolean(a.excluded) !== Boolean(b.excluded)) return a.excluded ? 1 : -1
         return b.volatility - a.volatility || b.impact - a.impact
-      case 'vol_asc':
+      }
+      case 'vol_asc': {
+        if (Boolean(a.excluded) !== Boolean(b.excluded)) return a.excluded ? 1 : -1
         return a.volatility - b.volatility || b.impact - a.impact
+      }
       case 'current_desc':
         return b.totalCurrent - a.totalCurrent
       case 'code_asc':
         return a.code.localeCompare(b.code)
       default:
+        if (Boolean(a.excluded) !== Boolean(b.excluded)) return a.excluded ? 1 : -1
         return b.impact - a.impact
     }
   })
@@ -327,10 +345,12 @@ const totals = computed(() => {
   let impactCents = 0
   let reasonCount = 0
   let highVolEmpty = 0
+  let excluded = 0
   for (const row of filtered.value) {
     current += row.totalCurrent
     previous += row.totalPrevious
     impactCents += Math.round(row.impact * 100)
+    if (row.excluded) excluded += 1
     if (row.reason) reasonCount += 1
     else if (row.highVol) highVolEmpty += 1
   }
@@ -340,6 +360,7 @@ const totals = computed(() => {
     impact: impactCents / 100,
     reasonCount,
     highVolEmpty,
+    excluded,
   }
 })
 
@@ -397,7 +418,6 @@ async function onReasonChange(row: DetailRow, event: Event) {
   const previous = { reason: row.reason, author: row.reasonAuthor, at: row.reasonAt }
   if (value) {
     row.reason = value
-    if (!row.reasonAuthor) row.reasonAuthor = '未署名'
     if (!row.reasonAt) row.reasonAt = nowStamp()
   } else {
     row.reason = ''
@@ -405,38 +425,24 @@ async function onReasonChange(row: DetailRow, event: Event) {
     row.reasonAt = undefined
   }
   try {
-    if (value) {
-      await saveReasonEdit({
-        scopeType: 'material',
-        entity: props.entity,
-        periodDate: props.periodDate,
-        targetCode: row.code,
-        reason: value,
-        note: row.note ?? '',
-      })
-    } else {
-      await deleteReasonEdit({
-        scopeType: 'material',
-        entity: props.entity,
-        periodDate: props.periodDate,
-        targetCode: row.code,
-      })
-    }
+    await saveVolatilityDetailEdit({
+      entity: props.entity,
+      periodDate: props.periodDate,
+      targetCode: row.code,
+      reason: value || null,
+      note: row.note ?? '',
+    })
   } catch (error) {
     row.reason = previous.reason
     row.reasonAuthor = previous.author
     row.reasonAt = previous.at
-    const message = error instanceof Error ? error.message : '保存失败'
-    if (!message.includes('未找到对应的人工编辑记录')) {
-      showMpsToast(message)
-    }
+    showMpsToast(error instanceof Error ? error.message : '保存失败')
   }
 }
 
 async function onNoteBlur(row: DetailRow) {
   try {
-    await saveReasonEdit({
-      scopeType: 'material',
+    await saveVolatilityDetailEdit({
       entity: props.entity,
       periodDate: props.periodDate,
       targetCode: row.code,
@@ -464,7 +470,9 @@ function exportDetailCsv() {
   const rows = filtered.value.map((row) => [
     row.code, row.name, row.version, row.productLine, row.projectCode, row.planner,
     ...row.current, ...row.previous,
-    row.totalCurrent, row.totalPrevious, row.volatility, row.impact,
+    row.totalCurrent, row.totalPrevious,
+    row.excluded ? '不计入' : row.volatility,
+    row.excluded ? '' : row.impact,
     row.calcVolRatio, row.calcGap,
     row.reason, row.reasonAuthor ?? '', row.reasonAt ?? '', row.note ?? '',
   ])

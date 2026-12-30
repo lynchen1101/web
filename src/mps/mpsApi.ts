@@ -1,25 +1,28 @@
 import { api } from '../api'
 import type {
-  MpsAdjustResponse,
-  MpsBalanceResponse,
   MpsEffectivenessResponse,
   MpsOperationAnalysisDataApi,
   MpsOperationBalanceProjectApi,
+  MpsOperationVolatilityDataApi,
+  MpsOperationVolatilityProjectApi,
+  MpsOperationValidityDataApi,
+  MpsOperationVolatilityProductLineApi,
   MpsPeriodOption,
-  MpsReasonEditRecord,
-  MpsTrendResponse,
-  MpsVolatilityResponse,
 } from './apiTypes'
 
 export const MPS_DATASETS = {
-  volatility: 'mps_volatility_analysis',
-  balance: 'mps_balance_analysis',
   balanceAnalysisData: 'mps_operation_analysis_data',
   balanceProject: 'mps_operation_balance_project',
-  trend: 'mps_multi_period_trend',
-  adjust: 'mps_plan_adjust_ratio',
+  volatilityDetail: 'mps_operation_volatility_data',
+  volatilityDetailEdit: 'mps_operation_volatility_data_edit',
+  volatilityProject: 'mps_operation_volatility_project',
+  volatilityProjectEdit: 'mps_operation_volatility_project_edit',
+  volatilityProductLine: 'mps_operation_volatility_product_line',
+  volatilityAnalysisData: 'mps_operation_volatility_analysis_data',
+  volatilityPeriods: 'mps_operation_volatility_data_periods',
+  validityData: 'mps_operation_validity_data',
+  validityPeriods: 'mps_operation_validity_data_periods',
   effectiveness: 'mps_plan_effectiveness',
-  reasonEdit: 'mps_reason_edit',
   periodOptions: 'mps_period_options',
 } as const
 
@@ -75,18 +78,97 @@ async function runMpsRows<T>(name: string, params?: Record<string, string>): Pro
   return (result.rows ?? []).map((row) => reviveRow<T>(row))
 }
 
-export async function fetchVolatilityAnalysis(entity: string, period: string): Promise<MpsVolatilityResponse> {
-  return runMps<MpsVolatilityResponse>(MPS_DATASETS.volatility, { entity, period })
+export async function fetchVolatilityDetail(
+  entity: string,
+  period: string,
+): Promise<MpsOperationVolatilityDataApi[]> {
+  return runMpsRows<MpsOperationVolatilityDataApi>(MPS_DATASETS.volatilityDetail, { entity, period })
+}
+
+export async function saveVolatilityDetailEdit(input: {
+  entity: string
+  periodDate: string
+  targetCode: string
+  reason: string | null
+  note: string | null
+}): Promise<void> {
+  await runMps(MPS_DATASETS.volatilityDetailEdit, undefined, {
+    action: 'save',
+    entity: input.entity,
+    periodDate: input.periodDate,
+    targetCode: input.targetCode,
+    reason: input.reason,
+    note: input.note,
+  })
+}
+
+export async function fetchVolatilityProjects(
+  entity: string,
+  period: string,
+): Promise<MpsOperationVolatilityProjectApi[]> {
+  return runMpsRows<MpsOperationVolatilityProjectApi>(MPS_DATASETS.volatilityProject, {
+    entity,
+    period,
+  })
+}
+
+export async function saveVolatilityProjectEdit(input: {
+  entity: string
+  periodDate: string
+  targetCode: string
+  reason: string | null
+}): Promise<void> {
+  await runMps(MPS_DATASETS.volatilityProjectEdit, undefined, {
+    action: 'save',
+    entity: input.entity,
+    periodDate: input.periodDate,
+    targetCode: input.targetCode,
+    reason: input.reason,
+  })
+}
+
+export async function fetchVolatilityProductLines(
+  entity: string,
+  period: string,
+): Promise<MpsOperationVolatilityProductLineApi[]> {
+  return runMpsRows<MpsOperationVolatilityProductLineApi>(MPS_DATASETS.volatilityProductLine, {
+    entity,
+    period,
+  })
+}
+
+export async function fetchVolatilityAnalysisData(
+  entity: string,
+  period: string,
+): Promise<MpsOperationAnalysisDataApi[]> {
+  return runMpsRows<MpsOperationAnalysisDataApi>(MPS_DATASETS.volatilityAnalysisData, {
+    entity,
+    period,
+  })
+}
+
+export async function fetchVolatilityPeriodOptions(): Promise<MpsPeriodOption[]> {
+  const id = await resolveDatasetId(MPS_DATASETS.volatilityPeriods)
+  const result = await api.runDataset(id, {})
+  const dates = new Set<string>()
+  for (const row of result.rows ?? []) {
+    const date = String(row.period_date ?? '').slice(0, 10)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) dates.add(date)
+  }
+  return Array.from(dates).map((date) => {
+    const [, month, day] = date.split('-')
+    return {
+      scope: 'volatility',
+      periodDate: date,
+      periodLabel: `${date}（WK1 ${month}/${day}）`,
+    }
+  })
 }
 
 export async function fetchPeriodOptions(entity: string): Promise<MpsPeriodOption[]> {
   const id = await resolveDatasetId(MPS_DATASETS.periodOptions)
   const result = await api.runDataset(id, { entity })
   return (result.rows ?? []).map((row) => reviveRow<MpsPeriodOption>(row))
-}
-
-export async function fetchBalanceAnalysis(entity: string, period: string): Promise<MpsBalanceResponse> {
-  return runMps<MpsBalanceResponse>(MPS_DATASETS.balance, { entity, period })
 }
 
 export async function fetchBalanceAnalysisData(entity: string, period: string): Promise<MpsOperationAnalysisDataApi[]> {
@@ -111,66 +193,39 @@ export async function fetchBalancePeriodOptions(entity: string): Promise<MpsPeri
   }))
 }
 
-export async function fetchMultiPeriodTrend(entity: string, start: string, end: string): Promise<MpsTrendResponse> {
-  return runMps<MpsTrendResponse>(MPS_DATASETS.trend, { entity, start, end })
-}
-
-export async function fetchPlanAdjustRatio(entity: string, period: string): Promise<MpsAdjustResponse> {
-  return runMps<MpsAdjustResponse>(MPS_DATASETS.adjust, { entity, period })
-}
-
 export async function fetchPlanEffectiveness(entity: string, period: string): Promise<MpsEffectivenessResponse> {
   return runMps<MpsEffectivenessResponse>(MPS_DATASETS.effectiveness, { entity, period })
 }
 
-export async function listReasonEdits(
+export async function fetchValidityData(
   entity: string,
   period: string,
-  scopeType?: string,
-): Promise<MpsReasonEditRecord[]> {
-  const id = await resolveDatasetId(MPS_DATASETS.reasonEdit)
-  const params: Record<string, string> = { entity, period }
-  if (scopeType) params.scopeType = scopeType
-  const result = await api.runDataset(id, params)
-  const row = result.rows[0] ? reviveRow<{ result?: MpsReasonEditRecord[] }>(result.rows[0]) : undefined
-  if (Array.isArray(row?.result)) {
-    return row.result
+): Promise<MpsOperationValidityDataApi[]> {
+  return runMpsRows<MpsOperationValidityDataApi>(MPS_DATASETS.validityData, { entity, period })
+}
+
+export async function fetchValidityPeriodOptions(): Promise<MpsPeriodOption[]> {
+  const id = await resolveDatasetId(MPS_DATASETS.validityPeriods)
+  const result = await api.runDataset(id, {})
+  const dates = new Set<string>()
+  for (const row of result.rows ?? []) {
+    const date = String(row.period_date ?? '').slice(0, 10)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) dates.add(date)
   }
-  return (result.rows ?? []).map((item) => reviveRow<MpsReasonEditRecord>(item))
-}
-
-export async function saveReasonEdit(input: {
-  scopeType: 'material' | 'project'
-  entity: string
-  periodDate: string
-  targetCode: string
-  reason: string | null
-  note: string | null
-  editedBy?: string
-}): Promise<void> {
-  await runMps(MPS_DATASETS.reasonEdit, undefined, {
-    action: 'save',
-    scopeType: input.scopeType,
-    entity: input.entity,
-    periodDate: input.periodDate,
-    targetCode: input.targetCode,
-    reason: input.reason,
-    note: input.note,
-    editedBy: input.editedBy ?? null,
-  })
-}
-
-export async function deleteReasonEdit(input: {
-  scopeType: 'material' | 'project'
-  entity: string
-  periodDate: string
-  targetCode: string
-}): Promise<void> {
-  await runMps(MPS_DATASETS.reasonEdit, undefined, {
-    action: 'delete',
-    scopeType: input.scopeType,
-    entity: input.entity,
-    periodDate: input.periodDate,
-    targetCode: input.targetCode,
+  return Array.from(dates).map((date) => {
+    const matched = date.match(/^(\d{4})-(\d{2})-(\d{2})/)
+    const start = matched
+      ? new Date(Number(matched[1]), Number(matched[2]) - 1, Number(matched[3]))
+      : new Date(date)
+    const end = new Date(start)
+    end.setDate(end.getDate() + 27)
+    const pad = (value: number) => String(value).padStart(2, '0')
+    const startLabel = `${pad(start.getMonth() + 1)}.${pad(start.getDate())}`
+    const endLabel = `${pad(end.getMonth() + 1)}.${pad(end.getDate())}`
+    return {
+      scope: 'validity',
+      periodDate: date,
+      periodLabel: `${date}（${startLabel}~${endLabel}）`,
+    }
   })
 }

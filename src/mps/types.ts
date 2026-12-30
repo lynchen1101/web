@@ -87,6 +87,8 @@ export interface DetailRow {
   reasonAt?: string
   note: string
   highVol: boolean
+  /** 新品无上期基线时不计入波动率与影响度 */
+  excluded?: boolean
 }
 
 export interface MpsDataset {
