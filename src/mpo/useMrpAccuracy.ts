@@ -8,8 +8,13 @@ import {
 } from './mrpAccuracyBoardAdapter'
 import { mrpAccuracyUniquePeriodOptions } from './mrpAccuracyAdapter'
 import { waitForChartLayout } from './waitChartLayout'
+import {
+  MPO_VISIBLE_BAR_ROWS,
+  applyMpoBarChartScroll,
+  mpoBarChartInnerHeight,
+} from './mpoBarChartScroll'
 
-export const MRP_ACCURACY_FIGURES = ['DUN-WEEK', 'DUN-DAY', 'DUN-TIME'] as const
+export const MRP_ACCURACY_FIGURES = ['DUN-DAY', 'DUN-TIME'] as const
 
 type TrendView = ReturnType<typeof buildMrpAccuracyBoard>['trend']
 type Lv2View = ReturnType<typeof buildMrpAccuracyBoard>['lv2']
@@ -17,6 +22,7 @@ type Lv2View = ReturnType<typeof buildMrpAccuracyBoard>['lv2']
 export function useMrpAccuracy(opts: {
   trendEl: Ref<HTMLElement | null>
   barsEl: Ref<HTMLElement | null>
+  barScroll: Ref<HTMLElement | null>
   wrapTrend: Ref<HTMLElement | null>
   wrapBars: Ref<HTMLElement | null>
   routeFigure?: string | null
@@ -26,7 +32,7 @@ export function useMrpAccuracy(opts: {
   const periodMeta = ref<Record<string, { start: string; end: string }>>({})
   const orgCode = ref('')
   const orgChoices = ref<string[]>([])
-  const dimension = ref<(typeof MRP_ACCURACY_FIGURES)[number]>('DUN-WEEK')
+  const dimension = ref<(typeof MRP_ACCURACY_FIGURES)[number]>('DUN-DAY')
   const statusHint = ref(
     '期次：数据集 mrp_jit_ok_rate_periods；看板：数据集 mrp_jit_ok_rate（SQL 聚合，表 themetis_data.mrp_business_jit_ok_rate）',
   )
@@ -45,6 +51,7 @@ export function useMrpAccuracy(opts: {
   let loadedQueryTag = ''
   let trendChart: echarts.ECharts | null = null
   let barChart: echarts.ECharts | null = null
+  let barWheelCleanup: (() => void) | null = null
 
   function initDimensionFromRoute() {
     const sk = opts.routeFigure || ''
@@ -122,6 +129,8 @@ export function useMrpAccuracy(opts: {
   }
 
   function disposeCharts() {
+    barWheelCleanup?.()
+    barWheelCleanup = null
     trendChart?.dispose()
     barChart?.dispose()
     trendChart = null
@@ -226,15 +235,17 @@ export function useMrpAccuracy(opts: {
     }
   }
 
-  function barOption(lv2: Lv2View, hardRepaint: boolean) {
-    const h = Math.max(180, (lv2.categories?.length || 1) * 36 + 24)
-    const barsEl = opts.barsEl.value
-    const wrapBars = opts.wrapBars.value
-    if (barsEl) barsEl.style.height = `${h}px`
-    if (wrapBars) wrapBars.style.minHeight = `${h}px`
+  function barOption(lv2: Lv2View, hardRepaint: boolean, barScrollable: boolean) {
     return {
       backgroundColor: 'transparent',
-      ...chartAnimOpts(hardRepaint),
+      ...(barScrollable
+        ? {
+            animation: false,
+            animationDuration: 0,
+            animationDurationUpdate: 0,
+            stateAnimation: { duration: 0 },
+          }
+        : chartAnimOpts(hardRepaint)),
       grid: { left: 12, right: 48, top: 12, bottom: 8, containLabel: true },
       tooltip: { trigger: 'axis', valueFormatter: (v: number) => fmtChart(v) },
       xAxis: {
@@ -274,7 +285,10 @@ export function useMrpAccuracy(opts: {
     kpiDisplay.value = formatPct(v.kpi)
     topItems.value = v.top
     dimensionPointCount.value = v.dimensionPointCount
-    lv2Meta.value = `${v.lv2Total}个品类 · 展示${v.lv2.categories?.length || 0}行（其余升序）`
+    const lv2Rows = v.lv2.categories?.length || 0
+    const scrollNote =
+      lv2Rows > MPO_VISIBLE_BAR_ROWS ? ` · 首屏${MPO_VISIBLE_BAR_ROWS}条，滚轮向下查看更多` : ''
+    lv2Meta.value = `${v.lv2Total}个品类 · 展示${lv2Rows}行（其余升序${scrollNote}）`
     if (!trendChart || !barChart) {
       chartError.value = '图表未初始化'
       return
@@ -289,8 +303,22 @@ export function useMrpAccuracy(opts: {
     trendChart.setOption(trendOption(v.trend, hardRepaint), hardRepaint
       ? { notMerge: true, replaceMerge: ['dataZoom', 'xAxis', 'yAxis', 'grid', 'series'] }
       : { notMerge: false })
+    const barCount = v.lv2.categories?.length || 0
+    const barH = Math.max(180, mpoBarChartInnerHeight(barCount))
+    const { scrollable: barScrollable, cleanup } = applyMpoBarChartScroll({
+      scrollEl: opts.barScroll.value,
+      innerEl: opts.barsEl.value,
+      wrapEl: opts.wrapBars.value,
+      rowCount: barCount,
+      prevCleanup: barWheelCleanup,
+    })
+    barWheelCleanup = cleanup
+    if (!barScrollable) {
+      if (opts.barsEl.value) opts.barsEl.value.style.height = `${barH}px`
+      if (opts.wrapBars.value) opts.wrapBars.value.style.minHeight = `${barH}px`
+    }
     barChart.resize()
-    barChart.setOption(barOption(v.lv2, hardRepaint), hardRepaint)
+    barChart.setOption(barOption(v.lv2, hardRepaint, barScrollable), hardRepaint)
     chartsHaveData.value = true
   }
 

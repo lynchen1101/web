@@ -314,27 +314,26 @@
     const weeks = line.map((r) => r.bucket_key);
     const lv1 = line.map((r) => Number(r.metric_num));
     const seriesNames = [...new Set((g.multi_point || []).map((r) => r.series_key))];
-    const kpiVal = mean(lv1);
+    const lastLine = line[line.length - 1];
+    const kpiVal = lastLine != null ? Number(lastLine.metric_num) : mean(lv1);
+    const lastKey = lastLine ? lastLine.bucket_key : weeks[weeks.length - 1] || "";
+    const lastStart = lastLine && lastLine.metric_text ? String(lastLine.metric_text).slice(0, 10) : "";
     return {
       title: "物料计划波动率",
       kpi: fmtPctNum(kpiVal, 2),
-      meta: "W-20261116 - 2026-11-16 · 整体趋势",
+      meta: lastKey && lastStart ? lastKey + " · " + lastStart + " · 整体趋势" : lastKey + " · 整体趋势",
       charts: [
         {
           title: "物料计划波动率",
           sub: "按业务大类·合伙人大组·业务分组逐层展示；单料号波动同波动率1规则",
           rulesTitle: "LV1·BY计划期次波动率",
           rulesMeta: weeks.length + "个期次 · 整体趋势",
-          rulesLabel: "LV1取值口径与剔除规则",
+          rulesLabel: "LV1取值口径",
           rules: [
             "本期总量 = Σ RECEIVE[窗口起始日, 期次起始日] + Σ MRP_ADJ[期次起始日, 窗口结束日]",
             "上期总量 = 同一固定窗口内上一期次的本期总量（不得为月比较）",
             "单颗料号波动率 = |本期总量 - 上期总量| ÷ 上期总量（上期 ≤ 0 不计算）",
-            "剔除规则 1：本期预测总量 < 500 pcs 或上期预测总量 < 500 pcs 的料号不纳入计算",
-            "剔除规则 2：料号不以 YC 开头，且计划员编码含 YC 的料号不纳入计算",
-            "剔除规则 3：料号以 MC 开头，且业务大类为委外，且计划员为空的料号不纳入计算",
             "汇总：LV3 业务分层 → 单料号波动率算术平均；LV2/LV1 逐层取下层平均",
-            "固定窗口：10月 2026-09-28–2026-10-26；11月 2026-11-02–2026-11-23；12月 2026-11-30–2026-12-28",
             "数据源：themetis_data.mrp_business_kpi_wave_rate"
           ],
           chart: { categories: weeks, data: lv1, min: 0, max: 100 }
@@ -372,19 +371,18 @@
     return {
       title: "物料需求满足率",
       kpi: fmtPctNum(kpiVal, 2),
-      meta: "2026-10 · " + fmtInt(partTotal) + "颗料号（分母≥5,000）· 中位数 100.00%",
+      meta: "自然月 · " + fmtInt(partTotal) + "颗料号 · 中位数 100.00%",
       charts: [
         {
           title: "物料需求满足率",
-          sub: "分子=末期次RECEIVE； 分母 = 前期次本期预测总量；L3/整体取各料号满足率算术平均；",
+          sub: "分子=当月RECEIVE； 分母=当月MRP_ADJ；L3/整体取各料号满足率算术平均；",
           rulesLine: true,
           rulesLabel: "计算口径",
           rules: [
-            "分子 = 该月固定窗口最后一期次的 RECEIVE 合计",
-            "分母 = 该月固定窗口第一期次的本期预测总量",
-            "本期预测总量 = Σ RECEIVE[窗口起始日, 期次起始日) + Σ MRP_ADJ[期次起始日, 窗口结束日]",
+            "分子 = 该自然月 RECEIVE 合计",
+            "分母 = 该自然月 MRP_ADJ 合计",
             "满足率 = min(分子 ÷ 分母, 100%)；L3/整体取各料号满足率的算术平均",
-            "固定窗口：10月 2026-09-28–2026-10-26；11月 2026-11-02–2026-11-23；12月 2026-11-30–2026-12-28。分母 < 5,000 的料号不纳入计算"
+            "窗口按自然月：当月 1 日至当月最后一日"
           ],
           chartLabel: "LV2 · 各 L3 品类满足率",
           chartMeta: tableRows.length + " 个 L3 品类 · 固定前 4 类 + 其余升序",
@@ -415,9 +413,6 @@
       title: "物料承诺达成率",
       kpi: kpiVal != null ? Number(kpiVal).toFixed(2) + "%" : "—",
       meta: nonzero.length + "个周桶可计算",
-      topLabel: "TOP物料",
-      topDash: true,
-      tops: sorted(g.top || []).map((r) => ({ name: r.series_key, value: Number(r.metric_num) })),
       chartTitle: "物料承诺达成率",
       sub: "实际到料 ÷ MIN(供应商承诺, 叫料计划)，按周桶",
       chart: {

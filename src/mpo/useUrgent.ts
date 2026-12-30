@@ -14,8 +14,6 @@ import {
   type UrgentMonthSpec,
 } from './urgentAdapter'
 
-export const URGENT_PAGE_SIZES = [20, 50, 100, 200] as const
-
 export function useUrgent(opts: {
   chartEl: Ref<HTMLElement | null>
   wrapEl: Ref<HTMLElement | null>
@@ -28,7 +26,7 @@ export function useUrgent(opts: {
   const endDate = ref(q.has('end_date') ? p.end_date : dr.end_date)
   const orgCode = ref(p.organization_code || '')
   const orgChoices = ref<string[]>([])
-  const statusHint = ref('数据集 mpo_urgent_qty · 按月统计加料单据条数')
+  const statusHint = ref('数据集 mpo_urgent_qty · 按订单号+创建日期+计划员+组织去重后按月统计')
   const headEmpty = ref(false)
   const kpiDisplay = ref<string | null>(null)
   const metaText = ref('')
@@ -42,8 +40,6 @@ export function useUrgent(opts: {
   const specs = shallowRef<UrgentMonthSpec[]>([])
   const detailRows = shallowRef<UrgentDetailRow[]>([])
   const selectedMonth = ref('12月')
-  const page = ref(1)
-  const pageSize = ref(20)
 
   let loadSeq = 0
   let barChart: echarts.ECharts | null = null
@@ -57,15 +53,6 @@ export function useUrgent(opts: {
       ? detailRows.value
       : detailRows.value.filter((row) => row.month === selectedMonth.value),
   )
-
-  const totalPages = computed(() => Math.max(1, Math.ceil(filteredDetail.value.length / pageSize.value)))
-
-  const pagedDetail = computed(() => {
-    const pages = totalPages.value
-    const current = page.value > pages ? pages : page.value
-    const start = (current - 1) * pageSize.value
-    return filteredDetail.value.slice(start, start + pageSize.value)
-  })
 
   function beginChartLoad() {
     const el = opts.wrapEl.value
@@ -111,7 +98,6 @@ export function useUrgent(opts: {
       const name = String(params.name || '')
       if (!specByName.value[name]) return
       selectedMonth.value = name
-      page.value = 1
     })
   }
 
@@ -184,7 +170,6 @@ export function useUrgent(opts: {
     detailRows.value = payload.detail
     totalRowsMeta.value = urgentSpecTotalCount(payload.specs).toLocaleString('en-US')
     selectedMonth.value = payload.specs.length ? payload.specs[payload.specs.length - 1].name : '12月'
-    page.value = 1
     bindChartClick()
     paintChart(payload)
   }
@@ -218,20 +203,6 @@ export function useUrgent(opts: {
 
   function setMonth(month: string) {
     selectedMonth.value = month
-    page.value = 1
-  }
-
-  function prevPage() {
-    if (page.value > 1) page.value--
-  }
-
-  function nextPage() {
-    if (page.value < totalPages.value) page.value++
-  }
-
-  function onPageSizeChange(size: number) {
-    pageSize.value = size
-    page.value = 1
   }
 
   async function loadRows() {
@@ -242,8 +213,17 @@ export function useUrgent(opts: {
       const res = await api.runDataset(MpoDataConfig.datasets.urgent, {}, runBody())
       if (seq !== loadSeq) return
       const rows = (res.rows || []).map((r) => mapUrgentGrainRow(r as Record<string, unknown>))
+      orgChoices.value = [
+        ...new Set(
+          rows
+            .filter((r) => r.grain === 'org_code')
+            .map((r) => String(r.bucket_key || '').trim())
+            .filter(Boolean),
+        ),
+      ].sort()
+      if (orgCode.value && !orgChoices.value.includes(orgCode.value)) orgCode.value = ''
       if (!(await ensureChart())) return
-      applyRows(rows)
+      applyRows(rows.filter((r) => r.grain !== 'org_code'))
     } catch (e) {
       if (seq !== loadSeq) return
       showChartError(e instanceof Error ? e.message : '加载失败')
@@ -273,14 +253,7 @@ export function useUrgent(opts: {
     monthTabs,
     selectedMonth,
     filteredDetail,
-    pagedDetail,
-    totalPages,
-    page,
-    pageSize,
     loadRows,
     setMonth,
-    prevPage,
-    nextPage,
-    onPageSizeChange,
   }
 }

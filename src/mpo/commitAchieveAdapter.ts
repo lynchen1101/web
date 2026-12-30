@@ -1,10 +1,13 @@
 export const COMMIT_FIGURE_WEEK = 'DUN-WEEK'
-/** 实际到料 */
+/** 实际到料（演示 seed / ETL ARRIVED） */
 export const COMMIT_SOURCE_ACTUAL = 'RECEIVE'
+export const COMMIT_SOURCE_ACTUAL_ETL = 'ARRIVED'
 /** 供应商承诺 */
 export const COMMIT_SOURCE_SUPPLIER = 'SYS_FIG_SUPPLIER_COMMIT_QTY'
+export const COMMIT_SOURCE_SUPPLIER_ETL = 'SUPPLIER_REPLY'
 /** 叫料计划 */
 export const COMMIT_SOURCE_CALL = 'SYS_FIG_MATERIAL_CALL_QTY'
+export const COMMIT_SOURCE_CALL_ETL = 'DUN-WEEK'
 
 export type DeliveryCompleteRow = {
   planningPeriodCode: unknown
@@ -114,9 +117,9 @@ function mergeQty(rows: DeliveryCompleteRow[]) {
     const cur = map.get(key) || { actual: 0, supplier: 0, call: 0 }
     const src = normSrc(row.sourceCode)
     const q = qtyOf(row)
-    if (src === COMMIT_SOURCE_ACTUAL) cur.actual += q
-    else if (src === COMMIT_SOURCE_SUPPLIER) cur.supplier += q
-    else if (src === COMMIT_SOURCE_CALL) cur.call += q
+    if (src === COMMIT_SOURCE_ACTUAL || src === COMMIT_SOURCE_ACTUAL_ETL) cur.actual += q
+    else if (src === COMMIT_SOURCE_SUPPLIER || src === COMMIT_SOURCE_SUPPLIER_ETL) cur.supplier += q
+    else if (src === COMMIT_SOURCE_CALL || src === COMMIT_SOURCE_CALL_ETL) cur.call += q
     map.set(key, cur)
   })
   return map
@@ -132,22 +135,6 @@ function totalsFromMap(map: Map<string, BucketQty>) {
     denom += d
   })
   return { actual, denom, rate: ratePct(actual, denom) }
-}
-
-function topLv1ByAchieveRate(rows: DeliveryCompleteRow[], limit = 4) {
-  const lv1Names = new Set<string>()
-  rows.forEach((r) => {
-    const name = String(r.materialCategoryLv1 || '').trim()
-    if (name) lv1Names.add(name)
-  })
-  const ranked = [...lv1Names]
-    .map((name) => {
-      const lv1Rows = rows.filter((r) => String(r.materialCategoryLv1 || '').trim() === name)
-      return { name, value: totalsFromMap(mergeQty(lv1Rows)).rate }
-    })
-    .filter((x): x is { name: string; value: number } => x.value != null && Number.isFinite(x.value))
-    .sort((a, b) => b.value - a.value)
-  return ranked.slice(0, limit)
 }
 
 export function commitAchieveOrganizationOptions(rows: DeliveryCompleteRow[]) {
@@ -194,8 +181,6 @@ export function commitAchieveBuildDashboard(rows: DeliveryCompleteRow[], filters
       ? Math.round((nonzeroWeeks.reduce((a, b) => a + b, 0) / nonzeroWeeks.length) * 100) / 100
       : totalsFromMap(buckets).rate
 
-  const top = topLv1ByAchieveRate(chartRows, 4)
-
   const vals = barData.filter((v): v is number => v != null && Number.isFinite(v))
   const peak = vals.length ? Math.max(...vals) : 0
   const chartMax = peak > 0 ? peak * 1.08 : undefined
@@ -205,7 +190,6 @@ export function commitAchieveBuildDashboard(rows: DeliveryCompleteRow[], filters
     empty: !scoped.length || (!hasChartPoints && !totalsFromMap(buckets).denom),
     kpi,
     meta: `${nonzeroWeeks.length}个周桶可计算`,
-    top,
     weekBucketCount: dayRates.length,
     chart: {
       categories,

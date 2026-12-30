@@ -3,19 +3,27 @@ import * as echarts from 'echarts'
 import { api } from '../api'
 import { MpoDataConfig } from './dataConfig'
 import { mpoEchartsBase } from './mpoEchartsHub'
-import { FULFILL_FIXED_WINDOWS } from './demandFulfillAdapter'
+import { fulfillNaturalMonth, fulfillRecentMonthKeys } from './demandFulfillAdapter'
 import { buildDemandFulfillBoardFromGrain } from './demandFulfillBoardAdapter'
 import { mapMpoGrainRows } from './mpoGrain'
-
-const ROW_H = 36
+import {
+  MPO_BAR_ROW_HEIGHT,
+  MPO_FULFILL_TABLE_HEAD,
+  MPO_VISIBLE_BAR_ROWS,
+  applyMpoBarChartScroll,
+  mpoBarChartInnerHeight,
+} from './mpoBarChartScroll'
 
 export function useDemandFulfill(opts: {
   chartEl: Ref<HTMLElement | null>
   wrapEl: Ref<HTMLElement | null>
+  splitScroll: Ref<HTMLElement | null>
+  splitInner: Ref<HTMLElement | null>
   demoSeedOnly?: Ref<boolean>
 }) {
-  const monthKey = ref<string>(FULFILL_FIXED_WINDOWS[2].key)
-  const monthOptions = shallowRef<string[]>([...FULFILL_FIXED_WINDOWS.map((w) => w.key)])
+  const recentMonths = fulfillRecentMonthKeys()
+  const monthKey = ref<string>(recentMonths[recentMonths.length - 1])
+  const monthOptions = shallowRef<string[]>([...recentMonths])
   const statusHint = ref('数据集 mpo_demand_fulfill_rate · SQL 聚合（table_row / head）')
   const headEmpty = ref(false)
   const kpiDisplay = ref<string | null>(null)
@@ -32,6 +40,7 @@ export function useDemandFulfill(opts: {
 
   let loadSeq = 0
   let barChart: echarts.ECharts | null = null
+  let barWheelCleanup: (() => void) | null = null
 
   function formatPct(v: number | null | undefined) {
     if (v == null || Number.isNaN(v)) return '—'
@@ -43,13 +52,12 @@ export function useDemandFulfill(opts: {
   }
 
   function monthLabel(key: string) {
-    const w = FULFILL_FIXED_WINDOWS.find((x) => x.key === key)
-    if (!w) return key
+    const w = fulfillNaturalMonth(key)
     return `${w.key.slice(0, 4)}-${w.key.slice(5, 7)}（${w.start}–${w.end}）`
   }
 
   function chartBodyHeight(rowCount: number) {
-    return Math.max(ROW_H + 28, rowCount * ROW_H + 28)
+    return Math.max(MPO_BAR_ROW_HEIGHT + 28, mpoBarChartInnerHeight(rowCount) + 4)
   }
 
   function beginChartLoad() {
@@ -72,6 +80,8 @@ export function useDemandFulfill(opts: {
   }
 
   function disposeChart() {
+    barWheelCleanup?.()
+    barWheelCleanup = null
     barChart?.dispose()
     barChart = null
   }
@@ -84,6 +94,8 @@ export function useDemandFulfill(opts: {
     headEmpty.value = true
     kpiDisplay.value = null
     metaText.value = ''
+    periodHint.value = ''
+    chartMeta.value = ''
     tableRows.value = []
     disposeChart()
   }
@@ -130,18 +142,40 @@ export function useDemandFulfill(opts: {
     }
     if (!barChart) return false
 
-    const h = chartBodyHeight(rows.length)
-    if (opts.chartEl.value) opts.chartEl.value.style.height = `${h}px`
-    if (opts.wrapEl.value) opts.wrapEl.value.style.minHeight = `${h}px`
+    const n = rows.length
+    const h = chartBodyHeight(n)
+    const splitFullH = MPO_FULFILL_TABLE_HEAD + n * MPO_BAR_ROW_HEIGHT + 8
+    const { scrollable, cleanup } = applyMpoBarChartScroll({
+      scrollEl: opts.splitScroll.value,
+      innerEl: opts.splitInner.value,
+      wrapEl: opts.wrapEl.value,
+      rowCount: n,
+      viewportExtra: MPO_FULFILL_TABLE_HEAD,
+      innerFullHeight: splitFullH,
+      prevCleanup: barWheelCleanup,
+    })
+    barWheelCleanup = cleanup
+    if (opts.chartEl.value) opts.chartEl.value.style.height = `${mpoBarChartInnerHeight(n)}px`
+    if (!scrollable) {
+      if (opts.wrapEl.value) opts.wrapEl.value.style.minHeight = `${h}px`
+      if (opts.splitInner.value) opts.splitInner.value.style.minHeight = ''
+    }
 
     const e = mpoEchartsBase()
-    const anim = {
-      animation: true,
-      animationDuration: 1000,
-      animationDurationUpdate: 560,
-      animationEasing: 'cubicOut' as const,
-      animationEasingUpdate: 'cubicOut' as const,
-    }
+    const anim = scrollable
+      ? {
+          animation: false,
+          animationDuration: 0,
+          animationDurationUpdate: 0,
+          stateAnimation: { duration: 0 },
+        }
+      : {
+          animation: true,
+          animationDuration: 1000,
+          animationDurationUpdate: 560,
+          animationEasing: 'cubicOut' as const,
+          animationEasingUpdate: 'cubicOut' as const,
+        }
     barChart.resize()
     barChart.setOption(
       {
@@ -194,6 +228,11 @@ export function useDemandFulfill(opts: {
     )
     await new Promise<void>((r) => requestAnimationFrame(() => r()))
     barChart.resize()
+    const scrollNote =
+      n > MPO_VISIBLE_BAR_ROWS ? ` · 首屏${MPO_VISIBLE_BAR_ROWS}条，滚轮向下查看更多` : ''
+    if (scrollNote && !chartMeta.value.includes('首屏')) {
+      chartMeta.value = chartMeta.value + scrollNote
+    }
     return true
   }
 
@@ -201,7 +240,7 @@ export function useDemandFulfill(opts: {
     const seq = ++loadSeq
     loading.value = true
     beginChartLoad()
-    const w = FULFILL_FIXED_WINDOWS.find((x) => x.key === monthKey.value) || FULFILL_FIXED_WINDOWS[2]
+    const w = fulfillNaturalMonth(monthKey.value)
     statusHint.value = `正在拉取 ${w.start}–${w.end} …`
     try {
       const body: Record<string, string> = {
@@ -213,14 +252,10 @@ export function useDemandFulfill(opts: {
       const { rows, truncated } = await api.runDataset(MpoDataConfig.datasets.fulfill, {}, body)
       if (seq !== loadSeq) return
       const grainRows = mapMpoGrainRows(rows || [])
-      monthOptions.value = FULFILL_FIXED_WINDOWS.map((x) => x.key)
-
       const view = buildDemandFulfillBoardFromGrain(grainRows)
+
       if (view.empty) {
-        const hint =
-          grainRows.length > 0
-            ? '聚合结果无 table_row（窗口内无期次或分母≥5,000 的料号为 0）'
-            : '接口返回 0 行'
+        const hint = grainRows.length > 0 ? '聚合结果无 table_row（当月无需求计划料号）' : '接口返回 0 行'
         showChartError(view.hint || `「${monthLabel(monthKey.value)}」${hint}`)
         statusHint.value = view.hint || hint
         return
@@ -286,6 +321,5 @@ export function useDemandFulfill(opts: {
     setMonth,
     loadRows,
     formatPct,
-    FULFILL_FIXED_WINDOWS,
   }
 }

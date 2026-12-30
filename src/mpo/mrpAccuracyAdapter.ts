@@ -1,4 +1,4 @@
-const FIGURE_WEEK = 'DUN-WEEK'
+const FIGURE_DAY = 'DUN-DAY'
 const SOURCE_PLAN = 'MRP_PLAN'
 const FIXED_LV1 = ['结构件', '镜头模组', 'PCB', '一级料（电脑）']
 
@@ -126,7 +126,7 @@ function formatAxisLabel(raw: string) {
 }
 
 export function mrpAccuracyBuildDashboard(rows: JitOkRow[], filters: MrpAccuracyFilters) {
-  const figure = filters.dimension || FIGURE_WEEK
+  const figure = filters.dimension || FIGURE_DAY
   const scoped = scopedRows(rows, filters, figure)
   const kpi = splitQty(scoped, figure).rate
   const lv1Rate = new Map(
@@ -180,4 +180,4 @@ export function mrpAccuracyMapApiRow(r: Record<string, unknown>): JitOkRow {
   }
 }
 
-export const MrpAccuracyFigureWeek = FIGURE_WEEK
+export const MrpAccuracyFigureDay = FIGURE_DAY

@@ -55,7 +55,7 @@
         <h2>LV1·BY计划期次波动率</h2>
         <span>{{ periodCountLabel }}</span>
       </div>
-      <p class="sub rules-line">LV1取值口径与剔除规则</p>
+      <p class="sub rules-line">LV1取值口径</p>
       <ul class="rules">
         <li v-for="line in WAVE_RULES" :key="line">{{ line }}</li>
       </ul>
@@ -95,10 +95,10 @@
       </div>
       <div
         ref="wrapLv2"
-        class="chart-wrap chart-wrap--trend"
+        class="chart-wrap chart-wrap--trend chart-wrap--trend-tall"
         :class="{ 'is-skeleton': skeleton && !chartsHaveData, 'is-refresh': refreshing }"
       >
-        <div v-show="!chartError" ref="lv2El" class="mpo-trend-chart" style="height: 360px" />
+        <div v-show="!chartError" ref="lv2El" class="mpo-trend-chart" />
         <div class="chart-skel" aria-hidden="true">
           <div class="chart-skel-axis-y" />
           <div class="chart-skel-axis-x" />

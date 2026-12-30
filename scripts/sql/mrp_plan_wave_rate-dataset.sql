@@ -7,13 +7,16 @@ with params as (
     nullif(btrim(cast(:organization_code as text)), '') as org_code
 ),
 windows as (
-  select *
-  from (
-    values
-      ('2026-10'::text, '2026-09-28'::date, '2026-10-26'::date),
-      ('2026-11', '2026-11-02', '2026-11-23'),
-      ('2026-12', '2026-11-30', '2026-12-28')
-  ) w(win_key, win_start, win_end)
+  select
+    to_char(gs.month_start, 'YYYY-MM') as win_key,
+    gs.month_start::date as win_start,
+    (gs.month_start + interval '1 month' - interval '1 day')::date as win_end
+  from params p
+  cross join generate_series(
+    date_trunc('month', p.u_start),
+    date_trunc('month', p.u_end),
+    interval '1 month'
+  ) as gs(month_start)
 ),
 active_windows as (
   select w.*
@@ -65,12 +68,7 @@ material_meta as (
     organization_code,
     lv1,
     lv2,
-    lv3,
-    planner_code,
-    (
-      (not material like 'YC%' and upper(coalesce(planner_code, '')) like '%YC%')
-      or (material like 'MC%' and lv1 = '委外' and coalesce(planner_code, '') = '')
-    ) as excluded
+    lv3
   from detail
   order by organization_code, material
 ),
@@ -100,7 +98,6 @@ mat_period_total as (
     mm.lv1,
     mm.lv2,
     mm.lv3,
-    mm.excluded,
     pw.planning_period_code,
     pw.period_start,
     pw.win_key,
@@ -137,9 +134,7 @@ mat_vol as (
     cur.lv3,
     cur.planning_period_code,
     case
-      when cur.excluded then null
       when prev.period_total is null or prev.period_total <= 0 then null
-      when cur.period_total < 500 or prev.period_total < 500 then null
       else round(100.0 * abs(cur.period_total - prev.period_total) / prev.period_total, 4)
     end as vol_pct
   from mat_period_total cur
@@ -192,7 +187,15 @@ multi_out as (
   join period_rank pr on pr.planning_period_code = m.planning_period_code
 ),
 kpi_row as (
-  select round(avg(rate_pct), 2) as kpi_pct, count(*)::int as period_cnt
+  select
+    (
+      select round(rate_pct, 2)
+      from line_out
+      where rate_pct is not null
+      order by period_start desc
+      limit 1
+    ) as kpi_pct,
+    count(*)::int as period_cnt
   from line_out
   where rate_pct is not null
 )

@@ -25,5 +25,14 @@ export interface Chart {
   height?: number
 }
 
+export function roundQty(value: unknown) {
+  const n = Number(value)
+  return Number.isFinite(n) ? Math.round(n) : 0
+}
+
 export const numberText = (value: unknown) =>
   value == null || value === '' || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString('zh-CN')
+
+/** 运营看板等：展示用整数四舍五入，不参与 SQL 聚合。 */
+export const numberTextRounded = (value: unknown) =>
+  value == null || value === '' || !Number.isFinite(Number(value)) ? '—' : roundQty(value).toLocaleString('zh-CN')

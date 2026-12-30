@@ -10,13 +10,16 @@ import {
   type ForecastLv1Row,
   type ForecastMode,
 } from './forecastReleaseAdapter'
-import { mpoPrDefaultRange } from './mpoPrDateDefaults'
+import { mpoReportDefaultRange } from './mpoPrDateDefaults'
 import { queryParamsFromSearch } from './queryParams'
 import { waitForChartLayout } from './waitChartLayout'
 import { mpoEchartsBase } from './mpoEchartsHub'
-
-const VISIBLE_BAR_ROWS = 10
-const BAR_ROW_HEIGHT = 36
+import {
+  MPO_BAR_ROW_HEIGHT,
+  MPO_VISIBLE_BAR_ROWS,
+  applyMpoBarChartScroll,
+  mpoBarChartInnerHeight,
+} from './mpoBarChartScroll'
 
 export function useForecastRelease(opts: {
   trendEl: Ref<HTMLElement | null>
@@ -27,7 +30,7 @@ export function useForecastRelease(opts: {
 }) {
   const q = new URLSearchParams(location.search)
   const p = queryParamsFromSearch(location.search)
-  const dr = mpoPrDefaultRange()
+  const dr = mpoReportDefaultRange()
   const startDate = ref(q.has('start_date') ? p.start_date : dr.start_date)
   const endDate = ref(q.has('end_date') ? p.end_date : dr.end_date)
   const orgCode = ref(p.organization_code || '')
@@ -138,56 +141,6 @@ export function useForecastRelease(opts: {
 
   type ForecastView = ReturnType<typeof buildForecastDashboard>
 
-  function applyBarChartScroll(barCount: number) {
-    const scroll = opts.barScroll.value
-    const inner = opts.barsEl.value
-    const wrap = opts.wrapBars.value
-    barWheelCleanup?.()
-    barWheelCleanup = null
-    const useScroll = barCount > VISIBLE_BAR_ROWS
-    const viewportH = VISIBLE_BAR_ROWS * BAR_ROW_HEIGHT + 28
-    const fullH = Math.max(barCount, 1) * BAR_ROW_HEIGHT + 24
-    if (scroll) {
-      scroll.style.overflowY = useScroll ? 'auto' : 'hidden'
-      scroll.style.maxHeight = useScroll ? `${viewportH}px` : ''
-      scroll.scrollTop = 0
-    }
-    if (inner) inner.style.height = useScroll ? `${fullH}px` : ''
-    if (wrap) {
-      wrap.style.minHeight = useScroll ? `${viewportH}px` : ''
-      wrap.classList.toggle('chart-wrap--bar-scroll', useScroll)
-    }
-    if (useScroll && scroll) {
-      const onWheel = (e: WheelEvent) => {
-        const canScroll = scroll.scrollHeight > scroll.clientHeight
-        if (!canScroll) return
-        scroll.scrollTop += e.deltaY
-        e.preventDefault()
-      }
-      scroll.addEventListener('wheel', onWheel, { passive: false })
-      barWheelCleanup = () => scroll.removeEventListener('wheel', onWheel)
-    }
-    return useScroll
-  }
-
-  function bindBarChartWheelToScroll() {
-    if (!barChart || !opts.barScroll.value) return
-    const scroll = opts.barScroll.value
-    if (scroll.scrollHeight <= scroll.clientHeight) return
-    const zr = barChart.getZr()
-    const onZrWheel = (e: { event: WheelEvent }) => {
-      const ev = e.event
-      scroll.scrollTop += ev.deltaY
-      ev.preventDefault()
-    }
-    zr.on('mousewheel', onZrWheel)
-    const prev = barWheelCleanup
-    barWheelCleanup = () => {
-      prev?.()
-      zr.off('mousewheel', onZrWheel)
-    }
-  }
-
   function paintTrend(view: ForecastView) {
     if (!trendChart) return
     const rates = view.periods.map((item) => item.rate).filter((v): v is number => v != null)
@@ -262,9 +215,9 @@ export function useForecastRelease(opts: {
       showChartError('当前日期区间与组织下无预测释放率数据')
       return
     }
-    periodOptions.value = view.periods.map((item) => item.code)
-    if (!view.periods.some((p) => p.code === periodCode.value)) {
-      periodCode.value = view.period
+    periodOptions.value = view.periods.map((item) => item.code).reverse()
+    if (!periodOptions.value.includes(periodCode.value)) {
+      periodCode.value = periodOptions.value[0] || ''
     }
     headEmpty.value = false
     kpiDisplay.value = formatPct(view.kpi)
@@ -275,8 +228,8 @@ export function useForecastRelease(opts: {
     barTitle.value = mode.value === 'LV3' ? 'LV3·组织品类' : 'LV2·按计划员'
     const unit = mode.value === 'LV3' ? '个组织品类' : '位计划员'
     const scrollHint =
-      view.bars.length > VISIBLE_BAR_ROWS
-        ? ` · 首屏${VISIBLE_BAR_ROWS}条，滚轮向下查看更多`
+      view.bars.length > MPO_VISIBLE_BAR_ROWS
+        ? ` · 首屏${MPO_VISIBLE_BAR_ROWS}条，滚轮向下查看更多`
         : ''
     barSub.value = `${view.period} · ${view.bars.length}${unit}（释放率升序${scrollHint}）`
     if (!trendChart || !barChart) {
@@ -288,8 +241,15 @@ export function useForecastRelease(opts: {
     if (refreshTrend) paintTrend(view)
     barChart.clear()
     const n = view.bars.length
-    const h = Math.max(180, n * BAR_ROW_HEIGHT + 24)
-    const barScrollable = applyBarChartScroll(n)
+    const h = Math.max(180, mpoBarChartInnerHeight(n))
+    const { scrollable: barScrollable, cleanup } = applyMpoBarChartScroll({
+      scrollEl: opts.barScroll.value,
+      innerEl: opts.barsEl.value,
+      wrapEl: opts.wrapBars.value,
+      rowCount: n,
+      prevCleanup: barWheelCleanup,
+    })
+    barWheelCleanup = cleanup
     if (!barScrollable) {
       if (opts.barsEl.value) opts.barsEl.value.style.height = `${h}px`
       if (opts.wrapBars.value) opts.wrapBars.value.style.minHeight = `${h}px`
@@ -358,7 +318,6 @@ export function useForecastRelease(opts: {
       },
       true,
     )
-    if (barScrollable) bindBarChartWheelToScroll()
     chartsHaveData.value = true
   }
 
@@ -414,8 +373,9 @@ export function useForecastRelease(opts: {
         showChartError('当前日期区间与组织下无预测释放率数据')
         return
       }
-      if (!lv1Rows.some((r) => r.periodCode === periodCode.value)) {
-        periodCode.value = lv1Rows[lv1Rows.length - 1]?.periodCode || ''
+      periodOptions.value = lv1Rows.map((r) => r.periodCode).filter(Boolean).reverse()
+      if (!periodOptions.value.includes(periodCode.value)) {
+        periodCode.value = periodOptions.value[0] || ''
       }
       statusHint.value = `正在拉取 ${mode.value}…`
       await loadBars()

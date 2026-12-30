@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, provide, ref, watch } from 'vue'
+import { computed, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { notifyEmbedReady } from '../embed'
 import PrRelease from '../mpo/pages/PrRelease.vue'
 import ForecastRelease from '../mpo/pages/ForecastRelease.vue'
 import CallRelease from '../mpo/pages/CallRelease.vue'
@@ -22,7 +23,7 @@ const TAB_ENTRIES = [
   { key: 'wave', label: '5.物料计划波动率' },
   { key: 'fulfill', label: '6.物料需求满足率' },
   { key: 'commit', label: '7.物料承诺达成率' },
-  { key: 'manual-rp', label: '8.手工RP统计' },
+  { key: 'manual-rp', label: '8.手工PR统计' },
   { key: 'mrp-accuracy', label: '9.物料计划准确率' },
 ] as const
 
@@ -84,6 +85,10 @@ function onRefresh() {
     refreshing.value = false
   }, 800)
 }
+
+onMounted(() => {
+  requestAnimationFrame(() => notifyEmbedReady('/material'))
+})
 </script>
 
 <template>

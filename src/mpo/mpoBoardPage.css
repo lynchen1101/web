@@ -59,6 +59,16 @@ body.mpo-board-page .fulfill-meta {
 body.mpo-board-page .fulfill-meta tbody tr {
   height: 36px;
 }
+body.mpo-board-page .fulfill-meta thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: rgba(11, 18, 38, 0.96);
+}
+body.mpo-board-page.mpo-hub-light .fulfill-meta thead th,
+.mpo-mrp-accuracy.hub-light .fulfill-meta thead th {
+  background: rgba(255, 255, 255, 0.96);
+}
 body.mpo-board-page .fulfill-meta td,
 body.mpo-board-page .fulfill-meta th {
   padding: 8px 10px;

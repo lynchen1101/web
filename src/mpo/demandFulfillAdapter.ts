@@ -1,5 +1,3 @@
-import { WAVE_FIXED_WINDOWS } from './waveRateAdapter'
-
 export type DemandFulfillRow = {
   planning_period_code: string
   organization_code: string
@@ -12,20 +10,35 @@ export type DemandFulfillRow = {
   source_code: string
 }
 
-export const FULFILL_FIXED_WINDOWS = WAVE_FIXED_WINDOWS
-
 export const FULFILL_RULES = [
-  '分子 = 该月固定窗口最后一期次的 RECEIVE 合计',
-  '分母 = 该月固定窗口第一期次的本期预测总量',
-  '本期预测总量 = Σ RECEIVE[窗口起始日, 期次起始日) + Σ MRP_ADJ[期次起始日, 窗口结束日]',
+  '分子 = 该自然月 RECEIVE 合计',
+  '分母 = 该自然月 MRP_ADJ 合计',
   '满足率 = min(分子 ÷ 分母, 100%)；L3/整体取各料号满足率的算术平均',
-  '固定窗口：10月 2026-09-28–2026-10-26；11月 2026-11-02–2026-11-23；12月 2026-11-30–2026-12-28。分母 < 5,000 的料号不纳入计算',
+  '窗口按自然月：当月 1 日至当月最后一日',
   '预测与桶汇总字段：org_bucket_qty',
-  '数据源：themetis_data.mrp_demand_plan_qty_adj_detail',
+  '数据源：RECEIVE 取 themetis_data.mrp_material_receive_detail_t；MRP_ADJ 取 themetis_data.mrp_demand_plan_qty_adj_detail',
 ] as const
 
-const MIN_DENOM = 5000
 const FIXED_L3 = ['结构件', '镜头模组', 'PCB', '一级料（电脑）'] as const
+
+export function fulfillNaturalMonth(monthKey: string) {
+  const key = /^\d{4}-\d{2}$/.test(monthKey) ? monthKey : fulfillRecentMonthKeys()[2]
+  const [y, m] = key.split('-').map(Number)
+  const last = new Date(y, m, 0).getDate()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return { key, start: `${key}-01`, end: `${key}-${pad(last)}` }
+}
+
+/** 当月及前 2 个自然月（共 3 个 month_key） */
+export function fulfillRecentMonthKeys(refDate?: Date | string) {
+  const now = refDate ? new Date(refDate) : new Date()
+  const keys: string[] = []
+  for (let i = 2; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+    keys.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)
+  }
+  return keys
+}
 
 export function mapDemandFulfillRow(r: Record<string, unknown>): DemandFulfillRow {
   return {
@@ -53,7 +66,7 @@ function periodStartYmd(code: string): string | null {
 }
 
 function windowForMonthKey(monthKey: string) {
-  return FULFILL_FIXED_WINDOWS.find((w) => w.key === monthKey) ?? FULFILL_FIXED_WINDOWS[0]
+  return fulfillNaturalMonth(monthKey)
 }
 
 function l3Label(row: DemandFulfillRow) {
@@ -176,7 +189,7 @@ export function buildDemandFulfillDashboard(
   const materialRates: Array<{ l3: string; rate: number }> = []
   for (const { rows: matRows, l3 } of byMaterial.values()) {
     const denom = forecastTotal(matRows, window.start, window.end, firstStart)
-    if (denom < MIN_DENOM) continue
+    if (denom <= 0) continue
     const numer = receiveForPeriod(matRows, last.code)
     const raw = (numer / denom) * 100
     const rate = Math.round(Math.min(raw, 100) * 100) / 100
@@ -188,7 +201,7 @@ export function buildDemandFulfillDashboard(
       empty: true as const,
       monthKey: window.key,
       window,
-      hint: '窗口内无期次或分母≥5,000的料号为零',
+      hint: '当月无需求计划料号',
     }
   }
 
@@ -226,7 +239,7 @@ export function buildDemandFulfillDashboard(
     window,
     kpi: overall == null ? null : Math.round(overall * 100) / 100,
     meta:
-      `${monthLabel} · ${window.start}–${window.end} · ${materialRates.length}颗料号（分母≥5,000）` +
+      `${monthLabel} · ${window.start}–${window.end} · ${materialRates.length}颗料号` +
       (med != null ? ` · 中位数 ${med.toFixed(2)}%` : ''),
     periodHint: `首期 ${first.code} / 末期 ${last.code}`,
     chartMeta: `${tableRows.length} 个 L3 品类 · 固定前 4 类 + 其余升序`,
@@ -237,15 +250,9 @@ export function buildDemandFulfillDashboard(
 
 export function monthKeysWithCandidatePeriods(rows: DemandFulfillRow[]): string[] {
   const hits = new Set<string>()
-  for (const w of FULFILL_FIXED_WINDOWS) {
-    for (const r of rows) {
-      const ps = periodStartYmd(r.planning_period_code)
-      if (!ps) continue
-      if (cmpDate(ps, w.start) >= 0 && cmpDate(ps, w.end) <= 0) {
-        hits.add(w.key)
-        break
-      }
-    }
+  for (const r of rows) {
+    const d = r.week_start
+    if (d && d.length >= 7) hits.add(d.slice(0, 7))
   }
-  return FULFILL_FIXED_WINDOWS.map((w) => w.key).filter((k) => hits.has(k))
+  return [...hits].sort()
 }

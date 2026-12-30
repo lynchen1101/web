@@ -30,10 +30,12 @@
 <script setup lang="ts">
 import { onMounted, watch } from 'vue'
 import { queryParamsFromSearch } from '../queryParams'
-import { mpoPrDefaultRange } from '../mpoPrDateDefaults'
+import { mpoPrDefaultRange, mpoReportDefaultRange } from '../mpoPrDateDefaults'
 
 const props = defineProps<{
   orgChoices: string[]
+  /** true：结束日默认为本周一（急单数量） */
+  weekMondayEnd?: boolean
   usePrDefaults?: boolean
   disabled?: boolean
 }>()
@@ -48,7 +50,12 @@ onMounted(() => {
   if (startDate.value && endDate.value) return
   const q = new URLSearchParams(location.search)
   const p = queryParamsFromSearch(location.search)
-  const dr = props.usePrDefaults !== false ? mpoPrDefaultRange() : null
+  const dr =
+    props.usePrDefaults !== false
+      ? props.weekMondayEnd
+        ? mpoPrDefaultRange()
+        : mpoReportDefaultRange()
+      : null
   if (!startDate.value) {
     startDate.value = q.has('start_date') ? p.start_date : dr?.start_date || p.start_date
   }

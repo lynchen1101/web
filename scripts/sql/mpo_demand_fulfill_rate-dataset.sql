@@ -1,7 +1,8 @@
--- 物料需求满足率：L3 柱图 + head（参数 month_key = 2026-10|11|12）
+-- 物料需求满足率：自然月窗口 + L3 柱图 + head（参数 month_key = YYYY-MM）
+-- 分母 = 当月 MRP_ADJ 合计；分子 = 当月 RECEIVE 合计
 with params as (
   select
-    coalesce(nullif(btrim(cast(:month_key as text)), ''), '2026-12') as month_key,
+    coalesce(nullif(btrim(cast(:month_key as text)), ''), to_char(current_date, 'YYYY-MM')) as month_key,
     nullif(btrim(cast(:organization_code as text)), '') as org_code,
     case
       when cast(:demo_seed_only as text) is not null
@@ -9,132 +10,94 @@ with params as (
       else false
     end as demo_only
 ),
-window_def as (
-  select *
-  from (
-    values
-      ('2026-10'::text, '2026-09-28'::date, '2026-10-26'::date),
-      ('2026-11', '2026-11-02', '2026-11-23'),
-      ('2026-12', '2026-11-30', '2026-12-28')
-  ) w(month_key, win_start, win_end)
-),
 picked_window as (
-  select w.*
-  from window_def w
-  cross join params p
-  where w.month_key = p.month_key
-),
-raw as (
   select
-    btrim(planning_period_code) as planning_period_code,
+    p.month_key,
+    (p.month_key || '-01')::date as win_start,
+    ((p.month_key || '-01')::date + interval '1 month' - interval '1 day')::date as win_end
+  from params p
+),
+month_opts as (
+  select to_char(d, 'YYYY-MM') as month_key
+  from generate_series(
+    date_trunc('month', current_date) - interval '2 month',
+    date_trunc('month', current_date),
+    interval '1 month'
+  ) d
+),
+recv as (
+  select
     btrim(organization_code) as organization_code,
     btrim(material) as material,
     btrim(coalesce(material_category_lv3, material_category_lv2, material_category_lv1, '')) as l3,
-    left(cast(coalesce(week_start, bucket_from_date) as text), 10)::date as week_day,
-    coalesce(org_bucket_qty, 0)::numeric as qty,
-    upper(btrim(coalesce(source_code, ''))) as source_code,
-    to_date(substring(lower(btrim(planning_period_code)) from '([0-9]{8})$'), 'YYYYMMDD') as period_start
-  from themetis_data.mrp_demand_plan_qty_adj_detail d
+    coalesce(bucket_qty, 0)::numeric as qty
+  from themetis_data.mrp_material_receive_detail_t d
   cross join params p
   cross join picked_window w
-  where planning_period_code is not null
-    and btrim(planning_period_code) <> ''
-    and material is not null
+  where material is not null
     and btrim(material) <> ''
-    and left(cast(coalesce(week_start, bucket_from_date) as text), 10)::date between w.win_start and w.win_end
+    and upper(btrim(coalesce(figure_code, ''))) = 'RECEIVE'
+    and upper(btrim(coalesce(source_code, ''))) = 'RECEIVE'
+    and coalesce(week_start_date, transaction_date) between w.win_start and w.win_end
     and (p.org_code is null or btrim(organization_code) = p.org_code)
     and (not p.demo_only or material like 'FUL-DEMO-%')
 ),
-scoped as (
-  select * from raw where week_day is not null
-),
-periods as (
+adj as (
   select
-    planning_period_code,
-    min(period_start) as period_start,
-    row_number() over (order by min(period_start)) as ord
-  from scoped
-  where period_start is not null
-    and period_start between (select win_start from picked_window) and (select win_end from picked_window)
-  group by planning_period_code
-),
-period_bounds as (
-  select
-    (select planning_period_code from periods where ord = 1) as first_period,
-    (select planning_period_code from periods order by ord desc limit 1) as last_period,
-    (select period_start from periods where ord = 1) as first_start
+    btrim(organization_code) as organization_code,
+    btrim(material) as material,
+    btrim(coalesce(material_category_lv3, material_category_lv2, material_category_lv1, '')) as l3,
+    coalesce(org_bucket_qty, 0)::numeric as qty
+  from themetis_data.mrp_demand_plan_qty_adj_detail d
+  cross join params p
+  cross join picked_window w
+  where material is not null
+    and btrim(material) <> ''
+    and upper(btrim(coalesce(figure_code, ''))) = 'MRP_ADJ'
+    and upper(btrim(coalesce(source_code, ''))) = 'MRP_ADJ'
+    and coalesce(week_start, bucket_from_date) between w.win_start and w.win_end
+    and (p.org_code is null or btrim(organization_code) = p.org_code)
+    and (not p.demo_only or material like 'FUL-DEMO-%')
 ),
 mat_l3 as (
   select
     organization_code,
     material,
     max(nullif(l3, '')) as l3
-  from scoped
+  from (
+    select organization_code, material, l3 from recv
+    union all
+    select organization_code, material, l3 from adj
+  ) x
   group by organization_code, material
 ),
 denom as (
-  select
-    s.organization_code,
-    s.material,
-    coalesce(
-      sum(s.qty) filter (
-        where s.source_code = 'RECEIVE'
-          and pb.first_start is not null
-          and s.week_day >= w.win_start
-          and s.week_day < pb.first_start
-      ),
-      0
-    ) + coalesce(
-      sum(s.qty) filter (
-        where s.source_code = 'MRP_ADJ'
-          and pb.first_start is not null
-          and s.week_day >= pb.first_start
-          and s.week_day <= w.win_end
-      ),
-      0
-    ) as denom_qty
-  from scoped s
-  cross join picked_window w
-  cross join period_bounds pb
-  group by s.organization_code, s.material
+  select organization_code, material, sum(qty) as denom_qty
+  from adj
+  group by organization_code, material
 ),
 numer as (
-  select
-    s.organization_code,
-    s.material,
-    sum(s.qty) as numer_qty
-  from scoped s
-  cross join period_bounds pb
-  where s.source_code = 'RECEIVE'
-    and lower(s.planning_period_code) = lower(pb.last_period)
-  group by s.organization_code, s.material
+  select organization_code, material, sum(qty) as numer_qty
+  from recv
+  group by organization_code, material
 ),
 mat_rates as (
   select
-    ml.l3,
+    coalesce(nullif(ml.l3, ''), '未分类') as l3,
     d.denom_qty,
     coalesce(n.numer_qty, 0) as numer_qty,
     round(least(100.0, 100.0 * coalesce(n.numer_qty, 0) / nullif(d.denom_qty, 0)), 2) as rate_pct
   from denom d
   join mat_l3 ml on ml.organization_code = d.organization_code and ml.material = d.material
   left join numer n on n.organization_code = d.organization_code and n.material = d.material
-  cross join period_bounds pb
-  where d.denom_qty >= 5000
-    and pb.first_period is not null
-    and pb.last_period is not null
-),
-material_ok as (
-  select
-    coalesce(nullif(l3, ''), '未分类') as l3,
-    rate_pct
-  from mat_rates
+  where d.denom_qty > 0
 ),
 l3_agg as (
   select
     l3 as cat_name,
     count(*)::int as mat_cnt,
     round(avg(rate_pct), 2) as rate_pct
-  from material_ok
+  from mat_rates
   group by l3
 ),
 fixed_order as (
@@ -176,8 +139,19 @@ stats as (
     round(avg(rate_pct), 2) as kpi_pct,
     percentile_cont(0.5) within group (order by rate_pct) as median_pct,
     count(*)::int as mat_total
-  from material_ok
+  from mat_rates
 )
+select
+  'month' as grain,
+  m.month_key as series_key,
+  m.month_key as bucket_key,
+  row_number() over (order by m.month_key) - 1 as sort_no,
+  null::numeric as metric_num,
+  0::numeric as metric_num2,
+  null::text as metric_text,
+  '{}'::text as attrs
+from month_opts m
+union all
 select
   'table_row' as grain,
   cat_name as series_key,
@@ -198,11 +172,6 @@ select
   s.mat_total::numeric as metric_num2,
   round(s.median_pct::numeric, 2)::text as metric_text,
   json_build_object(
-    'period_hint',
-    coalesce(
-      (select '首期 ' || pb.first_period || ' / 末期 ' || pb.last_period from period_bounds pb),
-      ''
-    ),
     'win_start', (select win_start::text from picked_window),
     'win_end', (select win_end::text from picked_window)
   )::text as attrs

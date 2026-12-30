@@ -11,21 +11,15 @@ export function buildCommitAchieveBoardFromGrain(rows: MpoGrainRow[]) {
   const bars = rows
     .filter((r) => r.grain === 'bar_point')
     .sort((a, b) => a.sort_no - b.sort_no)
-  const tops = rows
-    .filter((r) => r.grain === 'top')
-    .sort((a, b) => a.sort_no - b.sort_no)
-    .map((r) => ({ name: r.series_key, value: r.metric_num }))
-
   const vals = bars.map((r) => Number(r.metric_num)).filter((v) => Number.isFinite(v))
   const peak = vals.length ? Math.max(...vals) : 0
   const chartMax = peak > 0 ? peak * 1.08 : undefined
   const nonzeroWeeks = Number(head?.metric_num2) || vals.filter((v) => v > 0).length
 
   return {
-    empty: !bars.length && !tops.length,
+    empty: !bars.length,
     kpi: head?.metric_num ?? null,
     meta: `${nonzeroWeeks}个周桶可计算`,
-    top: tops,
     chart: {
       categories: bars.map(chartLabel),
       data: bars.map((r) => r.metric_num),

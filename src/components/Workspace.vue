@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NDropdown, useMessage } from 'naive-ui'
 import { displayName, logout } from '../auth'
+import { isEmbedView } from '../embed'
 import { findOperationsPath } from '../navigation'
 
 const route = useRoute()
@@ -11,6 +12,8 @@ const message = useMessage()
 const collapsed = ref(false)
 const operations = ref('')
 const leaving = ref(false)
+const embed = computed(() => isEmbedView(route.path, route.query.embed))
+const screenBoard = computed(() => route.path === '/operations/screen')
 const links = computed(() => [
   { label: '智能问数', to: '/ask', icon: 'M5 6h14M5 12h9M5 18h6m8-8 2 2 4-4' },
   { label: '语义层', to: '/semantic/metrics', icon: 'M4 6h16M4 12h10M4 18h7m9-9v10' },
@@ -21,11 +24,13 @@ const links = computed(() => [
   { label: '报表管理', to: '/reports', icon: 'M3 4h18v16H3zM3 9h18M9 9v11' },
 ].filter(item => item.to))
 const section = computed(() => links.value.find(item => route.path === item.to)?.label ||
-  (route.path.startsWith('/designer/') ? '报表设计'
-      : route.path.startsWith('/operations/') ? '运营一致性报表'
-        : route.path === '/ask' || route.path === '/ask/eval' ? '智能问数'
-          : route.path.startsWith('/semantic') ? '语义层'
-          : '报表预览'))
+  (route.path === '/reports/params' ? '参数配置'
+    : route.path.startsWith('/designer/') ? '报表设计'
+      : route.path === '/operations/screen' ? '运营一致性指挥大屏'
+        : route.path.startsWith('/operations') ? '运营一致性报表'
+          : route.path === '/ask' || route.path === '/ask/eval' ? '智能问数'
+            : route.path.startsWith('/semantic') ? '语义层'
+              : '报表预览'))
 
 watch(() => route.path, async path => {
   collapsed.value = path.startsWith('/designer/') || window.innerWidth < 540
@@ -52,8 +57,8 @@ async function signOut() {
 </script>
 
 <template>
-  <div class="workspace" :class="{ collapsed }">
-    <aside class="rail">
+  <div class="workspace" :class="{ collapsed, embed }">
+    <aside v-if="!embed" class="rail">
       <router-link class="wordmark" to="/reports">
         <b>LY</b><span>链宇技术<small>APS 运营中心</small></span>
       </router-link>
@@ -68,7 +73,7 @@ async function signOut() {
       <footer>© {{ new Date().getFullYear() }} 链宇技术</footer>
     </aside>
     <div class="work-area">
-      <header class="topbar app-bar">
+      <header v-if="!embed" class="topbar app-bar">
         <button class="rail-toggle" :aria-label="collapsed ? '展开导航' : '收起导航'" @click="collapsed = !collapsed">
           <svg viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
         </button>
@@ -80,11 +85,14 @@ async function signOut() {
           <button class="profile" :title="displayName" aria-label="用户菜单">{{ displayName?.slice(0,1) }}</button>
         </n-dropdown>
       </header>
-      <router-view v-slot="{ Component }">
-        <Transition name="page-fade" mode="out-in">
-          <component :is="Component" :key="route.path" />
-        </Transition>
-      </router-view>
+      <div v-else id="workspace-actions" class="embed-actions"></div>
+      <div class="work-body">
+        <router-view v-slot="{ Component }">
+          <Transition name="page-fade" mode="out-in">
+            <component :is="Component" :key="route.path" :class="{ 'screen-route': screenBoard }" />
+          </Transition>
+        </router-view>
+      </div>
     </div>
   </div>
 </template>
@@ -92,6 +100,8 @@ async function signOut() {
 <style scoped>
 .workspace,.work-area { display:flex; height:100%; min-width:0; min-height:0; }
 .work-area { flex:1; flex-direction:column; overflow:hidden; }
+.work-body { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; overflow:hidden; }
+.screen-route { flex:1; min-height:0; min-width:0; }
 .rail { display:flex; flex-direction:column; flex:none; width:clamp(198px,16vw,238px); padding:20px 13px; background:linear-gradient(163deg,#0e1931,#1b2a49); color:#c3cee2; overflow:auto; }
 .rail a { color:inherit; text-decoration:none; display:flex; gap:11px; align-items:center; }
 .wordmark { padding:0 7px; font-size:16px; font-weight:650; color:white !important; }
@@ -112,6 +122,8 @@ footer { border-top:1px solid #ffffff12; padding-top:15px; }
 .topbar .home-link { color:#8491a5; font-weight:400; }
 .section-label { white-space:nowrap; }
 #workspace-actions { flex:1; min-width:0; display:flex; align-items:center; gap:10px; overflow-x:auto; scrollbar-width:thin; }
+#workspace-actions.embed-actions { flex:none; min-height:0; padding:8px 16px 0; justify-content:flex-end; }
+#workspace-actions.embed-actions:empty { display:none; padding:0; }
 .page-fade-enter-active { transition:opacity .24s cubic-bezier(.4,0,.2,1), transform .24s cubic-bezier(.4,0,.2,1); }
 .page-fade-leave-active { transition:opacity .14s ease-in; }
 .page-fade-enter-from { opacity:0; transform:translateY(6px); }

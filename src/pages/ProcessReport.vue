@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { notifyEmbedReady } from '../embed'
 import { api } from '../api'
 import { loadAsset } from '../boards/assets'
 import { tabs, filterOptions, normalize, processSummary, type Row, type Tab } from '../boards/process'
@@ -62,6 +63,9 @@ function reset() {
   filters.value = { ...defaultDates(tab.value) }
   void load(true)
 }
+onMounted(() => {
+  requestAnimationFrame(() => notifyEmbedReady('/process'))
+})
 watch(tab, current => {
   rows.value = []
   options.value = filterOptions(current, [])

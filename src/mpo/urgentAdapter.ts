@@ -66,7 +66,8 @@ export function urgentBuildPayload(rows: GrainRow[]): UrgentPayload {
     count: Number(r.metric_num),
   }))
   const last = specs[specs.length - 1]
-  const chartMax = Math.max(8000, Math.ceil(Math.max(...specs.map((s) => s.count), 0) * 1.05))
+  const maxCount = Math.max(...specs.map((s) => s.count), 0)
+  const chartMax = Math.max(10, Math.ceil(maxCount * 1.15))
   return {
     kpi: last ? String(last.count) : '—',
     meta: last ? `${last.name} · ${last.planners}位计划员` : '',

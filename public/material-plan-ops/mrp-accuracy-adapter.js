@@ -3,7 +3,7 @@
  * 计划 source_code=MRP_PLAN；实际 source_code 与 figure_code 同名（DUN-WEEK 等）。
  */
 (function (global) {
-  const FIGURE_WEEK = "DUN-WEEK";
+  const FIGURE_WEEK = "DUN-DAY";
   const SOURCE_PLAN = "MRP_PLAN";
   /** TOP 固定顺序（不按准确率排序） */
   const FIXED_LV1 = ["结构件", "镜头模组", "PCB", "一级料（电脑）"];

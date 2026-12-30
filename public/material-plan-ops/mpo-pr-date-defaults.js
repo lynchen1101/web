@@ -1,5 +1,5 @@
 /**
- * PR 释放率默认查询区间：当前月向前 2 个月首周周一 ～ 本周周一（本地历）
+ * 默认查询区间：开始 = 当月向前 3 个月的 1 号；结束见 defaultRange / reportDefaultRange
  */
 (function (global) {
   function pad(n) {
@@ -19,14 +19,30 @@
     return x;
   }
 
+  function defaultStartDate(refDate) {
+    const now = refDate ? new Date(refDate) : new Date();
+    return toYmd(new Date(now.getFullYear(), now.getMonth() - 3, 1));
+  }
+
   function defaultRange(refDate) {
     const now = refDate ? new Date(refDate) : new Date();
-    const twoMonthsBackFirst = new Date(now.getFullYear(), now.getMonth() - 2, 1);
     return {
-      start_date: toYmd(mondayOfWeekContaining(twoMonthsBackFirst)),
+      start_date: defaultStartDate(now),
       end_date: toYmd(mondayOfWeekContaining(now))
     };
   }
 
-  global.MpoPrDateDefaults = { defaultRange, mondayOfWeekContaining, toYmd };
+  function reportDefaultRange(refDate) {
+    const now = refDate ? new Date(refDate) : new Date();
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    return { start_date: defaultStartDate(now), end_date: toYmd(monthEnd) };
+  }
+
+  global.MpoPrDateDefaults = {
+    defaultRange,
+    reportDefaultRange,
+    defaultStartDate,
+    mondayOfWeekContaining,
+    toYmd
+  };
 })(typeof window !== "undefined" ? window : globalThis);

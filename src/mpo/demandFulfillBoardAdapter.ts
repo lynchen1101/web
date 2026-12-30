@@ -6,9 +6,14 @@ export function buildDemandFulfillBoardFromGrain(rows: MpoGrainRow[]) {
   const table = rows
     .filter((r) => r.grain === 'table_row')
     .sort((a, b) => a.sort_no - b.sort_no)
+  const months = rows
+    .filter((r) => r.grain === 'month')
+    .map((r) => r.series_key || r.bucket_key)
+    .filter(Boolean)
+    .sort()
 
   if (!table.length) {
-    return { empty: true as const, hint: '窗口内无期次或分母≥5,000的料号为零' }
+    return { empty: true as const, hint: '当月无需求计划料号', months }
   }
 
   const monthKey = head?.bucket_key || ''
@@ -30,11 +35,12 @@ export function buildDemandFulfillBoardFromGrain(rows: MpoGrainRow[]) {
   return {
     empty: false as const,
     monthKey,
+    months,
     kpi: head?.metric_num ?? null,
     meta:
-      `${monthLabel} · ${winStart}–${winEnd} · ${Number(head?.metric_num2) || 0}颗料号（分母≥5,000）` +
+      `${monthLabel} · ${winStart}–${winEnd} · ${Number(head?.metric_num2) || 0}颗料号` +
       (median != null && !Number.isNaN(median) ? ` · 中位数 ${median.toFixed(2)}%` : ''),
-    periodHint: String(head?.attrs?.period_hint || ''),
+    periodHint: winStart && winEnd ? `自然月 ${winStart}–${winEnd}` : '',
     chartMeta: `${tableRows.length} 个 L3 品类 · 固定前 4 类 + 其余升序`,
     tableRows,
   }

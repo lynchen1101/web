@@ -15,25 +15,24 @@ export const WAVE_RULES = [
   '本期总量 = Σ RECEIVE[窗口起始日, 期次起始日] + Σ MRP_ADJ[期次起始日, 窗口结束日]',
   '上期总量 = 同一固定窗口内上一期次的本期总量（不得为月比较）',
   '单颗料号波动率 = |本期总量 - 上期总量| ÷ 上期总量（上期 ≤ 0 不计算）',
-  '剔除规则 1：本期预测总量 < 500 pcs 或上期预测总量 < 500 pcs 的料号不纳入计算',
-  '剔除规则 2：料号不以 YC 开头，且计划员编码含 YC 的料号不纳入计算',
-  '剔除规则 3：料号以 MC 开头，且业务大类为委外，且计划员为空的料号不纳入计算',
   '汇总：LV3 业务分层 → 单料号波动率算术平均；LV2/LV1 逐层取下层平均',
-  '固定窗口：10月 2026-09-28–2026-10-26；11月 2026-11-02–2026-11-23；12月 2026-11-30–2026-12-28',
   '数据源：themetis_data.mrp_business_kpi_wave_rate',
 ] as const
 
-export const WAVE_FIXED_WINDOWS = [
-  { key: '2026-10', start: '2026-09-28', end: '2026-10-26' },
-  { key: '2026-11', start: '2026-11-02', end: '2026-11-23' },
-  { key: '2026-12', start: '2026-11-30', end: '2026-12-28' },
-] as const
+export type WaveWindow = { key: string; start: string; end: string }
 
-const MIN_QTY = 500
-const OUTSOURCE_LV1 = '委外'
+/** 期次所属自然月：当月 1 日至当月最后一日 */
+export function waveCalendarMonthWindow(ymd: string): WaveWindow | null {
+  const key = ymd.slice(0, 7)
+  if (!/^\d{4}-\d{2}$/.test(key)) return null
+  const [y, m] = key.split('-').map(Number)
+  if (m < 1 || m > 12) return null
+  const last = new Date(y, m, 0).getDate()
+  return { key, start: `${key}-01`, end: `${key}-${String(last).padStart(2, '0')}` }
+}
 
 export function mpoWaveDefaultRange() {
-  return { start_date: WAVE_FIXED_WINDOWS[0].start, end_date: WAVE_FIXED_WINDOWS[2].end }
+  return { start_date: '2026-10-01', end_date: '2026-12-31' }
 }
 
 export function mapWaveRateRow(r: Record<string, unknown>): WaveRateRow {
@@ -67,14 +66,31 @@ function inClosedRange(d: string, from: string, to: string) {
 }
 
 function windowForPeriodStart(periodStart: string) {
-  return WAVE_FIXED_WINDOWS.find((w) => inClosedRange(periodStart, w.start, w.end)) ?? null
+  return waveCalendarMonthWindow(periodStart)
 }
 
 export function windowsIntersectingRange(startDate: string, endDate: string) {
-  return WAVE_FIXED_WINDOWS.filter((w) => !(cmpDate(w.end, startDate) < 0 || cmpDate(w.start, endDate) > 0))
+  const start = startDate.slice(0, 10)
+  const end = endDate.slice(0, 10)
+  let y = Number(start.slice(0, 4))
+  let m = Number(start.slice(5, 7))
+  const ey = Number(end.slice(0, 4))
+  const em = Number(end.slice(5, 7))
+  if (!y || !m || !ey || !em) return []
+  const out: WaveWindow[] = []
+  while (y < ey || (y === ey && m <= em)) {
+    const win = waveCalendarMonthWindow(`${y}-${String(m).padStart(2, '0')}-01`)
+    if (win) out.push(win)
+    m += 1
+    if (m > 12) {
+      m = 1
+      y += 1
+    }
+  }
+  return out
 }
 
-/** 查询区间可能只落在各固定窗口中段，桶查询需覆盖整个固定窗口 */
+/** 查询区间可能只落在各自然月中段，桶查询需覆盖整个自然月窗口 */
 export function waveFetchDateSpan(startDate: string, endDate: string) {
   const wins = windowsIntersectingRange(startDate, endDate)
   if (!wins.length) return { start_date: startDate, end_date: endDate }
@@ -87,14 +103,6 @@ export function waveFetchDateSpan(startDate: string, endDate: string) {
 function mean(nums: number[]) {
   if (!nums.length) return null
   return nums.reduce((a, b) => a + b, 0) / nums.length
-}
-
-function excludedMaterial(row: WaveRateRow) {
-  const material = row.material
-  const planner = row.planner_code
-  if (!material.startsWith('YC') && planner.toUpperCase().includes('YC')) return true
-  if (material.startsWith('MC') && row.material_category_lv1 === OUTSOURCE_LV1 && !planner) return true
-  return false
 }
 
 function periodTotalsForMaterial(
@@ -121,7 +129,6 @@ type MaterialMeta = {
   lv1: string
   lv2: string
   lv3: string
-  excluded: boolean
 }
 
 function lv1Label(v: string) {
@@ -177,7 +184,6 @@ export function buildWaveDashboard(
         lv1: lv1Label(r.material_category_lv1),
         lv2: r.material_category_lv2 || '未分类',
         lv3: r.material_category_lv3 || '未分类',
-        excluded: excludedMaterial(r),
       })
     }
     list.push(r)
@@ -187,12 +193,10 @@ export function buildWaveDashboard(
   const materialTotalsByPeriod = new Map<string, Map<string, number>>()
 
   for (const [material, buckets] of byMaterial) {
-    const meta = metaByMaterial.get(material)!
-    if (meta.excluded) continue
     const volMap = new Map<string, number>()
     const totalMap = new Map<string, number>()
     for (const [winKey, plist] of byWindow) {
-      const win = WAVE_FIXED_WINDOWS.find((w) => w.key === winKey)!
+      const win = waveCalendarMonthWindow(`${winKey}-01`)!
       for (let i = 0; i < plist.length; i++) {
         const { code, start } = plist[i]
         const curTotal = periodTotalsForMaterial(buckets, win.start, win.end, start)
@@ -200,7 +204,7 @@ export function buildWaveDashboard(
         if (i === 0) continue
         const prevCode = plist[i - 1].code
         const prevTotal = totalMap.get(prevCode) ?? 0
-        if (prevTotal <= 0 || curTotal < MIN_QTY || prevTotal < MIN_QTY) continue
+        if (prevTotal <= 0) continue
         volMap.set(code, (Math.abs(curTotal - prevTotal) / prevTotal) * 100)
       }
     }
@@ -211,7 +215,6 @@ export function buildWaveDashboard(
   function hierarchicalLv1ForPeriod(periodCode: string): number | null {
     const lv3Groups = new Map<string, number[]>()
     for (const [material, meta] of metaByMaterial) {
-      if (meta.excluded) continue
       const vol = materialVolByPeriod.get(material)?.get(periodCode)
       if (vol == null) continue
       const key = `${meta.lv1}\0${meta.lv2}\0${meta.lv3}`
@@ -238,7 +241,6 @@ export function buildWaveDashboard(
   function lv2SeriesForPeriod(periodCode: string) {
     const byLv1 = new Map<string, number[]>()
     for (const [material, meta] of metaByMaterial) {
-      if (meta.excluded) continue
       const v = materialVolByPeriod.get(material)?.get(periodCode)
       if (v == null) continue
       const arr = byLv1.get(meta.lv1) || []
@@ -264,9 +266,9 @@ export function buildWaveDashboard(
     }),
   }))
 
-  const numericLv1 = lv1Data.filter((v): v is number => v != null)
-  const kpi = mean(numericLv1)
   const lastPeriod = periodCodes[periodCodes.length - 1]
+  const kpi =
+    lastPeriod != null ? hierarchicalLv1ForPeriod(lastPeriod) : mean(lv1Data.filter((v): v is number => v != null))
   const lastStart = lastPeriod ? periodStartYmd(lastPeriod) : null
 
   return {

@@ -1,23 +1,44 @@
 <template>
   <PageSpin :show="loading" class="mpo-mrp-accuracy mpo-manual-rp" :class="{ embed, 'hub-light': hubLight }">
     <MpoBoardBack v-if="!embed" />
-    <h1>手工RP统计</h1>
+    <h1>手工PR统计</h1>
     <p class="hint">{{ statusHint }}</p>
 
-    <MpoDateOrgQuery
-      v-model:start-date="startDate"
-      v-model:end-date="endDate"
-      v-model:organization-code="orgCode"
-      :org-choices="orgChoices"
-      :disabled="loading"
-      @search="() => loadRows()"
-    />
+    <section class="panel">
+      <div class="filters">
+        <label>
+          期次
+          <select v-model="periodCode" class="sel" :disabled="loading" @change="onPeriodChange">
+            <option v-if="!periodOptions.length" value="">无期次</option>
+            <option v-for="p in periodOptions" :key="p.code" :value="p.code">{{ p.code }}</option>
+          </select>
+        </label>
+        <label>
+          开始日期
+          <div class="box">{{ displayStartEnd().start }}</div>
+        </label>
+        <label>
+          结束日期
+          <div class="box">{{ displayStartEnd().end }}</div>
+        </label>
+        <label>
+          组织
+          <select v-model="orgCode" class="sel" :disabled="loading" @change="() => loadRows()">
+            <option value="">全部组织</option>
+            <option v-for="code in orgChoices" :key="code" :value="code">{{ code }}</option>
+          </select>
+        </label>
+        <button type="button" class="btn-refresh" :disabled="loading" @click="() => loadRows({ refreshOrgChoices: true })">
+          查询
+        </button>
+      </div>
+    </section>
 
     <section class="panel">
       <p v-if="headEmpty" class="meta">暂无数据</p>
       <div v-else class="head-panel-inner">
         <div class="topbar">
-          <span class="lead-title">手工RP统计</span>
+          <span class="lead-title">手工PR统计</span>
           <div class="center">
             <span class="value">{{ kpiDisplay ?? '—' }}</span>
           </div>
@@ -33,7 +54,7 @@
           <p class="sub">按需求日期（CTP 需求日）统计</p>
         </div>
       </div>
-      <h2 class="month-chart-title">LV1 · 月度趋势</h2>
+      <h2 class="month-chart-title">LV1 · 日度趋势</h2>
       <div
         ref="wrapChart"
         class="chart-wrap chart-wrap--bars"
@@ -86,7 +107,6 @@ import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import MpoBoardBack from '../components/MpoBoardBack.vue'
 import PageSpin from '../../components/PageSpin.vue'
-import MpoDateOrgQuery from '../components/MpoDateOrgQuery.vue'
 import { useManualRp } from '../useManualRp'
 import { useMpoBoardPage } from '../useMpoBoardPage'
 import { useMpoEmbed } from '../useMpoEmbed'
@@ -103,8 +123,8 @@ const chartEl = ref<HTMLElement | null>(null)
 const wrapChart = ref<HTMLElement | null>(null)
 
 const {
-  startDate,
-  endDate,
+  periodCode,
+  periodOptions,
   orgCode,
   orgChoices,
   statusHint,
@@ -117,7 +137,9 @@ const {
   refreshing,
   skeleton,
   chartsHaveData,
+  displayStartEnd,
   loadRows,
+  onPeriodChange,
 } = useManualRp({ chartEl, wrapEl: wrapChart })
 
 useMpoHubRefresh(() => loadRows())

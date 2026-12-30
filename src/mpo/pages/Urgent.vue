@@ -9,6 +9,7 @@
       v-model:end-date="endDate"
       v-model:organization-code="orgCode"
       :org-choices="orgChoices"
+      week-monday-end
       :disabled="loading"
       @search="() => loadRows()"
     />
@@ -30,7 +31,7 @@
       <div class="chart-head">
         <div>
           <h2>急单数量趋势</h2>
-          <p class="sub">按月统计加料单据条数，点击月份查看计划员明细</p>
+          <p class="sub">按月统计急单条数（订单号+创建日期+计划员+组织去重），点击月份查看计划员明细</p>
         </div>
         <span v-if="totalRowsMeta" class="chart-meta">共 {{ totalRowsMeta }} 条</span>
       </div>
@@ -67,42 +68,36 @@
         </button>
       </div>
       <h2 class="detail-title">{{ selectedMonth }} · 计划员明细</h2>
-      <table class="detail-table">
-        <thead>
-          <tr>
-            <th>月份</th>
-            <th>计划员</th>
-            <th class="num">加料单据条数</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(row, idx) in pagedDetail" :key="row.month + row.name + idx">
-            <td>{{ row.month }}</td>
-            <td>{{ row.name }}</td>
-            <td class="num">{{ row.count.toLocaleString('en-US') }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <div class="pager">
-        <span>共 {{ filteredDetail.length }} 条</span>
-        <button type="button" :disabled="page <= 1" @click="prevPage">上一页</button>
-        <span>第 {{ Math.min(page, totalPages) }} / {{ totalPages }} 页</span>
-        <button type="button" :disabled="page >= totalPages" @click="nextPage">下一页</button>
-        <select :value="pageSize" aria-label="每页条数" @change="onPageSizeChange(Number(($event.target as HTMLSelectElement).value))">
-          <option v-for="size in URGENT_PAGE_SIZES" :key="size" :value="size">{{ size }}条/页</option>
-        </select>
+      <div ref="detailScroll" class="detail-table-scroll chart-scroll">
+        <table class="detail-table">
+          <thead>
+            <tr>
+              <th>月份</th>
+              <th>计划员</th>
+              <th class="num">急单条数</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(row, idx) in filteredDetail" :key="row.month + row.name + idx">
+              <td>{{ row.month }}</td>
+              <td>{{ row.name }}</td>
+              <td class="num">{{ row.count.toLocaleString('en-US') }}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
   </PageSpin>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { bindMpoTableWheelScroll } from '../mpoBarChartScroll'
 import { useRoute } from 'vue-router'
 import MpoBoardBack from '../components/MpoBoardBack.vue'
 import PageSpin from '../../components/PageSpin.vue'
 import MpoDateOrgQuery from '../components/MpoDateOrgQuery.vue'
-import { URGENT_PAGE_SIZES, useUrgent } from '../useUrgent'
+import { useUrgent } from '../useUrgent'
 import { useMpoBoardPage } from '../useMpoBoardPage'
 import { useMpoEmbed } from '../useMpoEmbed'
 import { useMpoHubLight } from '../useMpoHubLight'
@@ -119,6 +114,19 @@ useMpoBoardPage(embed)
 
 const chartEl = ref<HTMLElement | null>(null)
 const wrapChart = ref<HTMLElement | null>(null)
+const detailScroll = ref<HTMLElement | null>(null)
+let detailWheelCleanup: (() => void) | null = null
+
+function bindDetailWheel() {
+  detailWheelCleanup = bindMpoTableWheelScroll(detailScroll.value, detailWheelCleanup)
+}
+
+onMounted(() => bindDetailWheel())
+watch(detailScroll, () => bindDetailWheel())
+onBeforeUnmount(() => {
+  detailWheelCleanup?.()
+  detailWheelCleanup = null
+})
 
 const {
   startDate,
@@ -138,15 +146,8 @@ const {
   monthTabs,
   selectedMonth,
   filteredDetail,
-  pagedDetail,
-  totalPages,
-  page,
-  pageSize,
   loadRows,
   setMonth,
-  prevPage,
-  nextPage,
-  onPageSizeChange,
 } = useUrgent({ chartEl, wrapEl: wrapChart, demoSeedOnly })
 
 useMpoHubRefresh(() => loadRows())
@@ -203,11 +204,30 @@ useMpoHubRefresh(() => loadRows())
   font-weight: 600;
 }
 
+.detail-table-scroll {
+  margin-top: 8px;
+  max-height: calc(37px + 10 * 36px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .detail-table {
   width: 100%;
-  margin-top: 8px;
+  margin: 0;
   border-collapse: collapse;
   font-size: 13px;
+}
+
+.detail-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: rgba(11, 18, 38, 0.96);
+}
+
+.mpo-urgent.hub-light .detail-table thead th {
+  background: rgba(255, 255, 255, 0.96);
 }
 
 .detail-table th,
@@ -230,35 +250,6 @@ useMpoHubRefresh(() => loadRows())
   display: flex;
   flex-direction: column;
   min-height: 200px;
-}
-
-.pager {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 12px;
-  width: 100%;
-  font-size: 12px;
-  color: #8c9ab5;
-}
-
-.pager button,
-.pager select {
-  height: 28px;
-  padding: 0 10px;
-  color: #e6ecf8;
-  font-size: 12px;
-  background: rgba(8, 14, 32, 0.45);
-  border: 1px solid rgba(140, 154, 181, 0.35);
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.pager button:disabled {
-  opacity: 0.35;
-  cursor: default;
 }
 
 .mpo-chart-error {

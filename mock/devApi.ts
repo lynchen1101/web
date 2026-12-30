@@ -82,6 +82,9 @@ const SEEDED_DATASETS: Array<{ id: number; name: string; reportId: number | null
   { id: 150, name: 'pp_change_progress', reportId: null, sql: 'select * from pp_change_progress' },
   { id: 151, name: 'pp_wip_monitor', reportId: 12, sql: 'select * from pp_wip_monitor' },
   { id: 152, name: 'pp_unfinished_wo', reportId: null, sql: 'select * from pp_unfinished_wo' },
+  { id: 329, name: 'ops_consistency_periods', reportId: 5, sql: 'select planning_period_code from ops_consistency_periods' },
+  { id: 330, name: 'ops_consistency_buckets', reportId: 5, sql: 'select plan_type from ops_consistency_buckets' },
+  { id: 331, name: 'ops_consistency_gross_top5', reportId: 5, sql: 'select material from ops_consistency_gross_top5' },
 ]
 
 function nowStamp() {
@@ -322,6 +325,63 @@ function createState() {
   function runDataset(dataset: Dataset, query: URLSearchParams, body: Record<string, string | null> | null) {
     const entity = query.get('entity') || body?.entity || 'cp'
     const period = query.get('period') || '2026-12-07'
+    if (dataset.name === 'ops_consistency_periods') {
+      return {
+        columns: ['planning_period_code'],
+        rows: [{ planning_period_code: 'W-20261221' }, { planning_period_code: 'W-20261207' }],
+        truncated: false,
+      }
+    }
+    if (dataset.name === 'ops_consistency_buckets') {
+      const current = String(body?.planning_period_code || query.get('planning_period_code') || 'W-20261221')
+      const last = String(body?.last_planning_period_code || query.get('last_planning_period_code') || '')
+      const titles = ['W1', 'W2A', 'W2B', ...Array.from({ length: 11 }, (_, i) => `W${i + 3}`), ...Array.from({ length: 15 }, (_, i) => `M${i + 1}`)]
+      const rows: Record<string, unknown>[] = []
+      for (const period of [current, last].filter(Boolean)) {
+        for (const plan of ['上期S&OP', '本期S&OP', 'MDS', '主计划MPS', '加工计划', '毛需求', '净需求']) {
+          titles.forEach((bucket_title, i) => {
+            rows.push({ plan_type: plan, planning_period_code: period, bucket_title, bucket_qty: 1000 + i * 10 + (period === last ? -50 : 0) })
+          })
+        }
+      }
+      return { columns: ['plan_type', 'planning_period_code', 'bucket_title', 'bucket_qty'], rows, truncated: false }
+    }
+    if (dataset.name === 'ops_consistency_details') {
+      const titles = ['W1', 'W2A', 'W2B', ...Array.from({ length: 11 }, (_, i) => `W${i + 3}`), ...Array.from({ length: 15 }, (_, i) => `M${i + 1}`)]
+      const page = Math.max(1, Number(body?.page || query.get('page') || 1))
+      const size = Number(body?.page_size || query.get('page_size') || 10)
+      const demand = String(body?.demand_type || query.get('demand_type') || '')
+      const all = Array.from({ length: 23 }, (_, i) => ({ material: `M${i + 1}`, supply_unit_code: '1000-FP' }))
+      const slice = all.slice((page - 1) * size, page * size)
+      const dimensions = demand === 'S&OP' ? ['本期', '上期'] as const : [undefined] as const
+      const rows = slice.flatMap(item => dimensions.flatMap((period_dimension) =>
+        titles.map((bucket_title, i) => ({
+          ...item,
+          period_dimension: period_dimension ?? null,
+          bucket_title,
+          bucket_qty: 100 + i + (period_dimension === '上期' ? 5 : 0),
+          total_count: all.length,
+        })),
+      ))
+      return {
+        columns: ['material', 'supply_unit_code', 'period_dimension', 'bucket_title', 'bucket_qty', 'total_count'],
+        rows,
+        truncated: false,
+      }
+    }
+    if (dataset.name === 'ops_consistency_gross_top5') {
+      return {
+        columns: ['material', 'bucket_qty'],
+        rows: [
+          { material: 'M1', bucket_qty: 400 },
+          { material: 'M2', bucket_qty: 250 },
+          { material: 'M3', bucket_qty: 150 },
+          { material: 'M4', bucket_qty: 80 },
+          { material: 'M5', bucket_qty: 50 },
+        ],
+        truncated: false,
+      }
+    }
     if (dataset.name === 'mps_period_options') {
       return { columns: ['scope', 'periodDate', 'periodLabel'], rows: periodOptionRows(), truncated: false }
     }
@@ -628,12 +688,12 @@ function mrpJitOkMockRows() {
     MPO_ORG_CODES.forEach((organization_code, oi) => {
       ;(['DUN-WEEK', 'DUN-DAY', 'DUN-TIME'] as const).forEach((figure_code, fi) => {
         lv1.forEach((material_category_lv1, ci) => {
-          const rateScale = oi === 0 ? 1 : 0.9
           for (let day = 0; day < period.days; day += 4) {
             const ymd = addDaysYmd(period.start, day)
             const bucket_from_date =
               figure_code === 'DUN-TIME' ? `${ymd} ${String(8 + (day % 3) * 4).padStart(2, '0')}:00:00` : ymd
             const plan = 100
+            const rateScale = oi === 0 ? 1 : 0.9
             const wave = 0.88 + 0.12 * Math.sin(day / 5 + ci + fi + period.start.length)
             const actual = Math.max(
               1,
@@ -683,8 +743,7 @@ function mpoWaveMockRows(trend: number[]) {
   const rows: Record<string, unknown>[] = []
   mpoPlanPeriodBatch().forEach((p, pi) => {
     const v = trend[pi % trend.length]
-    const winStart =
-      p.start >= '2026-11-30' ? '2026-11-30' : p.start >= '2026-11-02' ? '2026-11-02' : '2026-09-28'
+    const winStart = `${p.start.slice(0, 7)}-01`
     materials.forEach((material, j) => {
       rows.push(
         {
@@ -908,8 +967,8 @@ function boardRows(id: number) {
     trend.forEach((v, i) => {
       const weekYmd = `2026-11-${String(4 + i * 7).padStart(2, '0')}`
       const dayYmd = `2026-12-${String(1 + i).padStart(2, '0')}`
-      ;(['DUN-WEEK', 'DUN-DAY'] as const).forEach((figure_code) => {
-        const isWeek = figure_code === 'DUN-WEEK'
+      ;(['DUN-DAY', 'JIT'] as const).forEach((figure_code) => {
+        const isWeek = figure_code === 'DUN-DAY'
         rows.push({
           figure_code,
           jit_period_code: isWeek ? dunWeekFromYmd(weekYmd) : dunWeekFromYmd(dayYmd),

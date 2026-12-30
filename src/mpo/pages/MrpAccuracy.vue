@@ -59,7 +59,7 @@
       <div class="chart-head">
         <div>
           <h2>物料计划准确率</h2>
-          <p class="sub">实际 / 计划，按 DUN-WEEK / DUN-DAY / DUN-TIME 维度</p>
+          <p class="sub">实际 / 计划，按 DUN-DAY / DUN-TIME 维度</p>
         </div>
         <div class="dims">
           <button
@@ -119,7 +119,9 @@
         class="chart-wrap chart-wrap--bars"
         :class="{ 'is-skeleton': skeleton && !chartsHaveData, 'is-refresh': refreshing }"
       >
-        <div v-show="!chartError" ref="barsEl" class="mpo-bars-chart" />
+        <div ref="barScroll" class="chart-scroll">
+          <div v-show="!chartError" ref="barsEl" class="mpo-bars-chart" />
+        </div>
         <div class="chart-skel" aria-hidden="true">
           <div class="chart-skel-axis-y" />
           <div class="chart-skel-axis-x" />
@@ -156,6 +158,7 @@ useMpoBoardPage(embed)
 
 const trendEl = ref<HTMLElement | null>(null)
 const barsEl = ref<HTMLElement | null>(null)
+const barScroll = ref<HTMLElement | null>(null)
 const wrapTrend = ref<HTMLElement | null>(null)
 const wrapBars = ref<HTMLElement | null>(null)
 
@@ -185,6 +188,7 @@ const {
 } = useMrpAccuracy({
   trendEl,
   barsEl,
+  barScroll,
   wrapTrend,
   wrapBars,
   routeFigure: (route.query.series_key || route.query.figure) as string | undefined,

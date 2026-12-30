@@ -1,5 +1,14 @@
 import type { MpoGrainRow } from './mpoGrain'
 
+/** 波动率纵轴上限：纳入该图全部点位，避免 LV2 大类线被 LV1 尺度裁切 */
+export function waveChartYMax(...valueLists: Array<Array<number | null | undefined>>) {
+  const nums = valueLists
+    .flat()
+    .filter((v): v is number => v != null && Number.isFinite(v))
+  if (!nums.length) return 100
+  return Math.min(100, Math.ceil(Math.max(...nums) + 5))
+}
+
 export function buildWaveBoardFromGrain(rows: MpoGrainRow[]) {
   const line = rows
     .filter((r) => r.grain === 'line_point')
@@ -24,12 +33,10 @@ export function buildWaveBoardFromGrain(rows: MpoGrainRow[]) {
 
   const last = line[line.length - 1]
   const lastStart = last?.metric_text?.slice(0, 10) || ''
-  const numericLv1 = lv1.filter((v): v is number => v != null && Number.isFinite(Number(v))).map(Number)
-  const kpiFromLine =
-    numericLv1.length > 0
-      ? Math.round((numericLv1.reduce((a, b) => a + b, 0) / numericLv1.length) * 100) / 100
-      : null
-  const kpi = kpiFromLine ?? head?.metric_num ?? null
+  const lastKpi =
+    last?.metric_num != null && Number.isFinite(Number(last.metric_num)) ? Number(last.metric_num) : null
+  // 顶栏 meta 为最新期次，大数字须为该期 LV1 波动率（非多期算术平均）
+  const kpi = lastKpi ?? head?.metric_num ?? null
 
   return {
     empty: !line.length,
