@@ -1,11 +1,11 @@
 import { api } from '../api'
 import type {
-  MpsEffectivenessResponse,
   MpsOperationAnalysisDataApi,
   MpsOperationBalanceProjectApi,
   MpsOperationVolatilityDataApi,
   MpsOperationVolatilityProjectApi,
   MpsOperationValidityDataApi,
+  MpsOperationValidityProjectApi,
   MpsOperationVolatilityProductLineApi,
   MpsPeriodOption,
 } from './apiTypes'
@@ -21,9 +21,8 @@ export const MPS_DATASETS = {
   volatilityAnalysisData: 'mps_operation_volatility_analysis_data',
   volatilityPeriods: 'mps_operation_volatility_data_periods',
   validityData: 'mps_operation_validity_data',
+  validityProject: 'mps_operation_validity_project',
   validityPeriods: 'mps_operation_validity_data_periods',
-  effectiveness: 'mps_plan_effectiveness',
-  periodOptions: 'mps_period_options',
 } as const
 
 let datasetIds: Promise<Map<string, number>> | null = null
@@ -165,12 +164,6 @@ export async function fetchVolatilityPeriodOptions(): Promise<MpsPeriodOption[]>
   })
 }
 
-export async function fetchPeriodOptions(entity: string): Promise<MpsPeriodOption[]> {
-  const id = await resolveDatasetId(MPS_DATASETS.periodOptions)
-  const result = await api.runDataset(id, { entity })
-  return (result.rows ?? []).map((row) => reviveRow<MpsPeriodOption>(row))
-}
-
 export async function fetchBalanceAnalysisData(entity: string, period: string): Promise<MpsOperationAnalysisDataApi[]> {
   return runMpsRows<MpsOperationAnalysisDataApi>(MPS_DATASETS.balanceAnalysisData, { entity, period })
 }
@@ -193,15 +186,21 @@ export async function fetchBalancePeriodOptions(entity: string): Promise<MpsPeri
   }))
 }
 
-export async function fetchPlanEffectiveness(entity: string, period: string): Promise<MpsEffectivenessResponse> {
-  return runMps<MpsEffectivenessResponse>(MPS_DATASETS.effectiveness, { entity, period })
-}
-
 export async function fetchValidityData(
   entity: string,
   period: string,
 ): Promise<MpsOperationValidityDataApi[]> {
   return runMpsRows<MpsOperationValidityDataApi>(MPS_DATASETS.validityData, { entity, period })
+}
+
+export async function fetchValidityProjects(
+  entity: string,
+  period: string,
+): Promise<MpsOperationValidityProjectApi[]> {
+  return runMpsRows<MpsOperationValidityProjectApi>(MPS_DATASETS.validityProject, {
+    entity,
+    period,
+  })
 }
 
 export async function fetchValidityPeriodOptions(): Promise<MpsPeriodOption[]> {

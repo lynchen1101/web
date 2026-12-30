@@ -221,10 +221,11 @@ import SectionTitle from './SectionTitle.vue'
 import { fmtInt, parseNumber } from '../calc'
 import { showMpsToast } from '../toast'
 import { ENTITY_OPTIONS } from '../constants'
-import { fetchPlanEffectiveness, fetchValidityData } from '../mpsApi'
+import { fetchValidityData, fetchValidityProjects } from '../mpsApi'
 import { buildValidityEffectiveness } from '../validityEffectivenessAdapter'
 import { buildValidityMaterialRows } from '../validityMaterialAdapter'
-import { toKpiItem, type MpsEffectivenessMaterialApi, type MpsEffectivenessResponse } from '../apiTypes'
+import { buildValidityProjects, type ValidityProjectView } from '../validityProjectAdapter'
+import { toKpiItem, type MpsEffectivenessResponse } from '../apiTypes'
 import type { KpiItem, MpsEntity, PlanMaterialRow } from '../types'
 
 const props = defineProps<{ entity: MpsEntity; period: string; refreshKey?: number }>()
@@ -234,6 +235,8 @@ const emit = defineEmits<{
 }>()
 
 const response = ref<MpsEffectivenessResponse | null>(null)
+const validityMaterialRows = ref<PlanMaterialRow[]>([])
+const validityProjects = ref<ValidityProjectView[]>([])
 const loading = ref(false)
 const error = ref('')
 
@@ -378,26 +381,7 @@ function normalize4(values: number[] | null | undefined): [number, number, numbe
   return [parseNumber(list[0]), parseNumber(list[1]), parseNumber(list[2]), parseNumber(list[3])]
 }
 
-function fmtSignedPct(value: number) {
-  const sign = value > 0 ? '+' : ''
-  return `${sign}${value.toFixed(1)}%`
-}
-
-interface ProjectView {
-  code: string
-  materialCount: number
-  validity: number
-  qtyDiff: string
-  qtyDiffAmount: number
-  mainTotal: number
-  procTotal: number
-  rhythmShift: string
-  deviationType: string
-  mainBars: [number, number, number, number]
-  procBars: [number, number, number, number]
-}
-
-const FALLBACK_PROJECT: ProjectView = {
+const FALLBACK_PROJECT: ValidityProjectView = {
   code: '-',
   materialCount: 0,
   validity: 0,
@@ -411,21 +395,7 @@ const FALLBACK_PROJECT: ProjectView = {
   procBars: [0, 0, 0, 0],
 }
 
-const projects = computed<ProjectView[]>(() =>
-  (response.value?.projects ?? []).map((row) => ({
-    code: row.code,
-    materialCount: row.materialCount,
-    validity: parseNumber(row.validity),
-    qtyDiff: fmtSignedPct(parseNumber(row.qtyDiff)),
-    qtyDiffAmount: parseNumber(row.qtyDiffAmount),
-    mainTotal: parseNumber(row.mainTotal),
-    procTotal: parseNumber(row.procTotal),
-    rhythmShift: `${parseNumber(row.rhythmShift)}%`,
-    deviationType: row.deviationType,
-    mainBars: normalize4(row.mainBars),
-    procBars: normalize4(row.procBars),
-  })),
-)
+const projects = computed<ValidityProjectView[]>(() => validityProjects.value)
 
 /* Section 3 */
 const selectedProjectCode = ref('')
@@ -523,39 +493,9 @@ const shapeBars = computed<ComboBarSeries[]>(() => {
   ]
 })
 
-function toPlanMaterialRow(row: MpsEffectivenessMaterialApi): PlanMaterialRow {
-  return {
-    id: row.id,
-    code: row.code,
-    desc: row.desc,
-    project: row.project,
-    planner: row.planner,
-    planQty: parseNumber(row.planQty),
-    grade: row.grade as PlanMaterialRow['grade'],
-    validity: parseNumber(row.validity),
-    main: normalize4(row.main),
-    proc: normalize4(row.proc),
-    cumulative: normalize4(row.cumulative),
-    qtyDiff: fmtSignedPct(parseNumber(row.qtyDiff)),
-    deviation: row.deviation,
-    deviationColor: (row.deviationColor as PlanMaterialRow['deviationColor']) ?? 'gray',
-    wip: parseNumber(row.wip),
-    adjust: parseNumber(row.adjust),
-    factory: row.factory,
-    hasVolume: Boolean(row.hasVolume),
-  }
-}
-
-const materialRows = computed<PlanMaterialRow[]>(() =>
-  (response.value?.materialRows ?? []).map(toPlanMaterialRow),
-)
-const validityMaterialRows = ref<PlanMaterialRow[]>([])
-
 const projectMaterialRows = computed<PlanMaterialRow[]>(() => {
   const code = currentProject.value.code
-  const fromMap = response.value?.projectMaterials?.[code]
-  if (fromMap && fromMap.length) return fromMap.map(toPlanMaterialRow)
-  return materialRows.value.filter((row) => row.project === code)
+  return validityMaterialRows.value.filter((row) => row.project === code)
 })
 
 /* Section 4 filters */
@@ -717,21 +657,38 @@ async function load() {
   emit('loading', true)
   error.value = ''
   try {
-    const [data, validityRows] = await Promise.all([
-      fetchPlanEffectiveness(props.entity, props.period),
+    const [validityRows, validityProjectRows] = await Promise.all([
       fetchValidityData(props.entity, props.period).catch(() => []),
+      fetchValidityProjects(props.entity, props.period).catch(() => []),
     ])
     const parsedValidityRows = buildValidityMaterialRows(validityRows, props.entity)
     validityMaterialRows.value = parsedValidityRows
+    validityProjects.value = buildValidityProjects(
+      validityProjectRows,
+      parsedValidityRows,
+      props.entity,
+    )
     const summary = buildValidityEffectiveness(parsedValidityRows, props.period)
+    const updatedAt = validityRows.reduce((latest, row) => {
+      const value = String(row.last_update_date ?? '')
+      return value > latest ? value : latest
+    }, '')
     response.value = {
-      ...data,
+      id: 0,
+      entity: props.entity,
+      periodDate: props.period,
+      periodLabel: props.period,
+      updatedAt,
+      meta: {},
       kpi: summary.kpi,
       weeklyCompare: summary.weeklyCompare,
       effectivenessDistribution: summary.effectivenessDistribution,
       deviationTypes: summary.deviationTypes,
+      projects: [],
+      projectMaterials: {},
+      materialRows: [],
     }
-    emit('loaded', data.updatedAt ?? '')
+    emit('loaded', updatedAt)
   } catch (ex) {
     const message = ex instanceof Error ? ex.message : '加载计划有效性数据失败'
     if (!response.value) {

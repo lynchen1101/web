@@ -1,9 +1,5 @@
 import type { Plugin } from 'vite'
-import {
-  effectivenessPayload,
-  periodOptionRows,
-  volatilityDetailRows,
-} from './mpsData'
+import { volatilityDetailRows } from './mpsData'
 
 interface Category {
   id: number
@@ -64,8 +60,6 @@ const SALES_ROWS = [
 ]
 
 const SEEDED_DATASETS: Array<{ id: number; name: string; reportId: number | null; sql: string }> = [
-  { id: 49, name: 'mps_plan_effectiveness', reportId: 4, sql: 'select * from mps_v_plan_effectiveness' },
-  { id: 51, name: 'mps_period_options', reportId: 4, sql: 'select * from mps_v_period_options' },
   { id: 54, name: 'mps_operation_volatility_data', reportId: 4, sql: 'select * from themetis_data.mps_operation_volatility_data' },
   { id: 55, name: 'mps_operation_volatility_data_edit', reportId: 4, sql: 'select mps_operation_volatility_data_dispatch(...) as result' },
   { id: 6, name: 'mpo_mrp_accuracy', reportId: null, sql: 'select * from mpo_mrp_accuracy_detail' },
@@ -382,9 +376,6 @@ function createState() {
         truncated: false,
       }
     }
-    if (dataset.name === 'mps_period_options') {
-      return { columns: ['scope', 'periodDate', 'periodLabel'], rows: periodOptionRows(), truncated: false }
-    }
     if (dataset.name === 'mps_operation_volatility_data') {
       return {
         columns: ['material', 'figure_code'],
@@ -394,9 +385,6 @@ function createState() {
     }
     if (dataset.name === 'mps_operation_volatility_data_edit') {
       return { columns: ['result'], rows: [{ result: { message: '已保存' } }], truncated: false }
-    }
-    if (dataset.name === 'mps_plan_effectiveness') {
-      return { columns: ['id'], rows: [effectivenessPayload(entity, period)], truncated: false }
     }
     if (dataset.name.startsWith('mpo_') || dataset.name.startsWith('pp_')) {
       return opsRows()
