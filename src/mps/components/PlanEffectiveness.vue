@@ -221,7 +221,9 @@ import SectionTitle from './SectionTitle.vue'
 import { fmtInt, parseNumber } from '../calc'
 import { showMpsToast } from '../toast'
 import { ENTITY_OPTIONS } from '../constants'
-import { fetchPlanEffectiveness } from '../mpsApi'
+import { fetchPlanEffectiveness, fetchValidityData } from '../mpsApi'
+import { buildValidityEffectiveness } from '../validityEffectivenessAdapter'
+import { buildValidityMaterialRows } from '../validityMaterialAdapter'
 import { toKpiItem, type MpsEffectivenessMaterialApi, type MpsEffectivenessResponse } from '../apiTypes'
 import type { KpiItem, MpsEntity, PlanMaterialRow } from '../types'
 
@@ -547,6 +549,7 @@ function toPlanMaterialRow(row: MpsEffectivenessMaterialApi): PlanMaterialRow {
 const materialRows = computed<PlanMaterialRow[]>(() =>
   (response.value?.materialRows ?? []).map(toPlanMaterialRow),
 )
+const validityMaterialRows = ref<PlanMaterialRow[]>([])
 
 const projectMaterialRows = computed<PlanMaterialRow[]>(() => {
   const code = currentProject.value.code
@@ -590,18 +593,20 @@ function unique(values: string[]) {
   return Array.from(new Set(values)).sort((a, b) => a.localeCompare(b, 'zh-CN'))
 }
 
-const projectOptions = computed(() => unique(materialRows.value.map((row) => row.project)))
-const plannerOptions = computed(() => unique(materialRows.value.map((row) => row.planner)))
-const factoryOptions = computed(() => unique(materialRows.value.map((row) => row.factory)))
-const deviationOptions = computed(() => PLAN_DEVIATION_TYPES.value.map((item) => item.label))
+const projectOptions = computed(() => unique(validityMaterialRows.value.map((row) => row.project)))
+const plannerOptions = computed(() => unique(validityMaterialRows.value.map((row) => row.planner)))
+const factoryOptions = computed(() => unique(validityMaterialRows.value.map((row) => row.factory)))
+const deviationOptions = computed(() =>
+  unique(validityMaterialRows.value.map((row) => row.deviation).filter(Boolean)),
+)
 const gradeOptions = ['A', 'B', 'C', 'D', 'E']
 
 function withAll(allLabel: string, list: string[]) {
   return [{ label: allLabel, value: 'all' }, ...list.map((item) => ({ label: item, value: item }))]
 }
 
-const codeOptions = computed(() => unique(materialRows.value.map((row) => row.code)))
-const descriptionOptions = computed(() => unique(materialRows.value.map((row) => row.desc)))
+const codeOptions = computed(() => unique(validityMaterialRows.value.map((row) => row.code)))
+const descriptionOptions = computed(() => unique(validityMaterialRows.value.map((row) => row.desc)))
 const projectFilterOptions = computed(() => withAll('全部项目', projectOptions.value))
 const plannerFilterOptions = computed(() => withAll('全部计划员', plannerOptions.value))
 const factoryFilterOptions = computed(() => withAll('全部工厂', factoryOptions.value))
@@ -614,7 +619,7 @@ const deviationFilterOptions = computed(() => [
 const gradeFilterOptions = withAll('全部档位', gradeOptions)
 
 const filteredMaterials = computed(() => {
-  return materialRows.value.filter((row) => {
+  return validityMaterialRows.value.filter((row) => {
     if (appliedPlan.code !== 'all' && row.code !== appliedPlan.code) return false
     if (appliedPlan.description !== 'all' && row.desc !== appliedPlan.description) return false
     if (appliedPlan.project !== 'all' && row.project !== appliedPlan.project) return false
@@ -712,8 +717,20 @@ async function load() {
   emit('loading', true)
   error.value = ''
   try {
-    const data = await fetchPlanEffectiveness(props.entity, props.period)
-    response.value = data
+    const [data, validityRows] = await Promise.all([
+      fetchPlanEffectiveness(props.entity, props.period),
+      fetchValidityData(props.entity, props.period).catch(() => []),
+    ])
+    const parsedValidityRows = buildValidityMaterialRows(validityRows, props.entity)
+    validityMaterialRows.value = parsedValidityRows
+    const summary = buildValidityEffectiveness(parsedValidityRows, props.period)
+    response.value = {
+      ...data,
+      kpi: summary.kpi,
+      weeklyCompare: summary.weeklyCompare,
+      effectivenessDistribution: summary.effectivenessDistribution,
+      deviationTypes: summary.deviationTypes,
+    }
     emit('loaded', data.updatedAt ?? '')
   } catch (ex) {
     const message = ex instanceof Error ? ex.message : '加载计划有效性数据失败'

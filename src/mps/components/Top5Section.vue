@@ -167,7 +167,7 @@ import SectionTitle from './SectionTitle.vue'
 import MpsPagination from './MpsPagination.vue'
 import { compareCell, fmtInt, fmtWeekDate, parseNumber } from '../calc'
 import { LINE_COLORS } from '../constants'
-import { deleteReasonEdit, saveReasonEdit } from '../mpsApi'
+import { saveVolatilityProjectEdit } from '../mpsApi'
 import { showMpsToast } from '../toast'
 import { downloadCsvFile } from '../downloadFile'
 import type { MpsEntity, ProjectWeekPair, TopGroup, TopProject } from '../types'
@@ -253,25 +253,17 @@ async function onReasonBlur(project: TopProject) {
   if (next === previous) return
   savingIds[project.id] = true
   try {
+    await saveVolatilityProjectEdit({
+      entity: props.entity,
+      periodDate: props.periodDate,
+      targetCode: project.code,
+      reason: next || null,
+    })
     if (!next) {
-      await deleteReasonEdit({
-        scopeType: 'project',
-        entity: props.entity,
-        periodDate: props.periodDate,
-        targetCode: project.code,
-      })
       project.reason = ''
       project.reasonAuthor = undefined
       project.reasonAt = undefined
     } else {
-      await saveReasonEdit({
-        scopeType: 'project',
-        entity: props.entity,
-        periodDate: props.periodDate,
-        targetCode: project.code,
-        reason: next,
-        note: null,
-      })
       project.reason = next
       project.reasonAuthor = '未署名'
       project.reasonAt = nowStamp()
@@ -279,10 +271,7 @@ async function onReasonBlur(project: TopProject) {
     showMpsToast(next ? '原因已保存' : '原因已清除')
   } catch (error) {
     reasonDraft[project.id] = previous
-    const message = error instanceof Error ? error.message : '保存失败'
-    if (!message.includes('未找到对应的人工编辑记录')) {
-      showMpsToast(message)
-    }
+    showMpsToast(error instanceof Error ? error.message : '保存失败')
   } finally {
     savingIds[project.id] = false
   }

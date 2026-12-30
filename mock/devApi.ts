@@ -1,11 +1,8 @@
 import type { Plugin } from 'vite'
 import {
-  adjustPayload,
-  balancePayload,
   effectivenessPayload,
   periodOptionRows,
-  trendPayload,
-  volatilityPayload,
+  volatilityDetailRows,
 } from './mpsData'
 
 interface Category {
@@ -57,17 +54,6 @@ interface Dataset {
   reportId: number | null
 }
 
-interface ReasonEdit {
-  scopeType: string
-  entity: string
-  periodDate: string
-  targetCode: string
-  reason: string | null
-  note: string | null
-  editedBy: string | null
-  editedAt: string | null
-}
-
 const SALES_ROWS = [
   { date: '2026-12-01', region: '华东', product: '手持终端 A1', qty: 120, amount: 86000, rate: '92%' },
   { date: '2026-12-03', region: '华南', product: '手持终端 A1', qty: 96, amount: 67200, rate: '88%' },
@@ -78,13 +64,10 @@ const SALES_ROWS = [
 ]
 
 const SEEDED_DATASETS: Array<{ id: number; name: string; reportId: number | null; sql: string }> = [
-  { id: 45, name: 'mps_volatility_analysis', reportId: 4, sql: 'select * from mps_v_volatility_analysis' },
-  { id: 46, name: 'mps_balance_analysis', reportId: 4, sql: 'select * from mps_v_balance_analysis' },
-  { id: 47, name: 'mps_multi_period_trend', reportId: 4, sql: 'select * from mps_v_multi_period_trend' },
-  { id: 48, name: 'mps_plan_adjust_ratio', reportId: 4, sql: 'select * from mps_v_plan_adjust_ratio' },
   { id: 49, name: 'mps_plan_effectiveness', reportId: 4, sql: 'select * from mps_v_plan_effectiveness' },
-  { id: 50, name: 'mps_reason_edit', reportId: 4, sql: 'select * from mps_reason_edit' },
   { id: 51, name: 'mps_period_options', reportId: 4, sql: 'select * from mps_v_period_options' },
+  { id: 54, name: 'mps_operation_volatility_data', reportId: 4, sql: 'select * from themetis_data.mps_operation_volatility_data' },
+  { id: 55, name: 'mps_operation_volatility_data_edit', reportId: 4, sql: 'select mps_operation_volatility_data_dispatch(...) as result' },
   { id: 6, name: 'mpo_mrp_accuracy', reportId: null, sql: 'select * from mpo_mrp_accuracy_detail' },
   { id: 7, name: 'mpo_pr_release', reportId: 6, sql: 'select * from mpo_pr_release' },
   { id: 8, name: 'mpo_forecast_release', reportId: null, sql: 'select * from mpo_forecast_release' },
@@ -187,8 +170,6 @@ function createState() {
       reportId: item.reportId,
     })),
   ]
-
-  const reasonEdits: ReasonEdit[] = []
 
   function sheet(id: number, name: string, description: string, categoryId: number | null, updatedAt: string): Report {
     return {
@@ -344,23 +325,18 @@ function createState() {
     if (dataset.name === 'mps_period_options') {
       return { columns: ['scope', 'periodDate', 'periodLabel'], rows: periodOptionRows(), truncated: false }
     }
-    if (dataset.name === 'mps_volatility_analysis') {
-      return { columns: ['id'], rows: [volatilityPayload(entity, period)], truncated: false }
+    if (dataset.name === 'mps_operation_volatility_data') {
+      return {
+        columns: ['material', 'figure_code'],
+        rows: volatilityDetailRows(entity, period),
+        truncated: false,
+      }
     }
-    if (dataset.name === 'mps_balance_analysis') {
-      return { columns: ['id'], rows: [balancePayload(entity, period)], truncated: false }
-    }
-    if (dataset.name === 'mps_multi_period_trend') {
-      return { columns: ['id'], rows: [trendPayload(entity, query.get('start') || PERIOD_START, query.get('end') || PERIOD_END)], truncated: false }
-    }
-    if (dataset.name === 'mps_plan_adjust_ratio') {
-      return { columns: ['id'], rows: [adjustPayload(entity, period)], truncated: false }
+    if (dataset.name === 'mps_operation_volatility_data_edit') {
+      return { columns: ['result'], rows: [{ result: { message: '已保存' } }], truncated: false }
     }
     if (dataset.name === 'mps_plan_effectiveness') {
       return { columns: ['id'], rows: [effectivenessPayload(entity, period)], truncated: false }
-    }
-    if (dataset.name === 'mps_reason_edit') {
-      return runReasonEdit(query, body)
     }
     if (dataset.name.startsWith('mpo_') || dataset.name.startsWith('pp_')) {
       return opsRows()
@@ -375,38 +351,6 @@ function createState() {
       ],
       truncated: false,
     }
-  }
-
-  function runReasonEdit(query: URLSearchParams, body: Record<string, string | null> | null) {
-    const action = body?.action
-    if (action === 'save' && body) {
-      const found = reasonEdits.find((item) => sameReason(item, body))
-      const next: ReasonEdit = {
-        scopeType: body.scopeType || '',
-        entity: body.entity || '',
-        periodDate: body.periodDate || '',
-        targetCode: body.targetCode || '',
-        reason: body.reason,
-        note: body.note,
-        editedBy: body.editedBy || 'mock',
-        editedAt: nowStamp(),
-      }
-      if (found) Object.assign(found, next)
-      else reasonEdits.push(next)
-      return { columns: ['ok'], rows: [{ ok: true }], truncated: false }
-    }
-    if (action === 'delete' && body) {
-      const index = reasonEdits.findIndex((item) => sameReason(item, body))
-      if (index >= 0) reasonEdits.splice(index, 1)
-      return { columns: ['ok'], rows: [{ ok: true }], truncated: false }
-    }
-    const rows = reasonEdits.filter((item) => {
-      if (query.get('entity') && item.entity !== query.get('entity')) return false
-      if (query.get('period') && item.periodDate !== query.get('period')) return false
-      if (query.get('scopeType') && item.scopeType !== query.get('scopeType')) return false
-      return true
-    })
-    return { columns: ['scopeType', 'targetCode', 'reason', 'note'], rows, truncated: false }
   }
 
   return {
@@ -569,16 +513,6 @@ function createState() {
     },
     runDataset,
   }
-}
-
-const PERIOD_START = '2026-11-02'
-const PERIOD_END = '2026-12-07'
-
-function sameReason(item: ReasonEdit, body: Record<string, string | null>) {
-  return item.scopeType === body.scopeType
-    && item.entity === body.entity
-    && item.periodDate === body.periodDate
-    && item.targetCode === body.targetCode
 }
 
 function matchPath(path: string, pattern: string) {

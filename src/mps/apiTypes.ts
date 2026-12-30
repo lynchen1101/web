@@ -30,22 +30,6 @@ export function toKpiItem(item: MpsApiKpi): KpiItem {
   }
 }
 
-export interface MpsVolatilityResponse {
-  id: number
-  entity: string
-  periodDate: string
-  periodLabel: string
-  updatedAt: string
-  dataSource?: string | null
-  generatedAt?: string | null
-  kpi: MpsApiKpi[]
-  distributionTotal: number
-  distribution: DistributionBucket[]
-  productLines: ProductLineSummary[]
-  topGroups: TopGroup[]
-  detailRows: DetailRow[]
-}
-
 export interface MpsBalanceProjectApi {
   project: string
   planner: string
@@ -103,111 +87,146 @@ export interface MpsOperationBalanceProjectApi {
   last_update_date?: string | null
 }
 
-export interface MpsTrendResponse {
-  id: number
-  entity: string
-  rangeStartDate: string
-  rangeEndDate: string
-  rangeStartLabel: string
-  rangeEndLabel: string
-  updatedAt: string
-  kpi: MpsApiKpi[]
-  periods: string[]
-  periodLabels: string[]
-  volatilityTrend: { all: number[]; cp: number[] }
-  volatilityDetail: {
-    period: string
-    materials: number
-    total3w: number
-    allVol: number
-    allDiff: number | null
-    cpVol: number
-    cpDiff: number | null
-    under10: number
-    ge90: number
-  }[]
-  distributionPeriods: { code: string; shares: number[]; color: string }[]
-  distributionWeeks: string[]
-  balanceTrend: { all: number[]; cp: number[] }
-  balanceDetail: {
-    period: string
-    range: string
-    total4w: number
-    allBalance: number
-    cpBalance: number
-    peakRatio: number | null
-    cpWeighted: number
-    cpQualified: number
-  }[]
-  productLineSeries: { name: string; color: string; dashed?: boolean; values: number[] }[]
-  firstMonthRows: {
-    period: string
-    added: number
-    count: number
-    share: number
-    topPlanner: string
-    maxSingle: number
-  }[]
-  plannerMatrix: { planner: string; values: (number | null)[] }[]
-  projectContributions: { project: string; values: (number | null)[]; total: number }[]
+export interface MpsOperationVolatilityDataApi {
+  id?: number | string | null
+  workbench_code?: string | null
+  planning_period_type_code?: string | null
+  planning_period_code?: string | null
+  period_start_date?: string | null
+  figure_code?: string | null
+  material_scope_type?: string | null
+  material?: string | null
+  supply_unit_code?: string | null
+  supply_center_code?: string | null
+  product_line?: string | null
+  project_code?: string | null
+  planner_code?: string | null
+  planner_name?: string | null
+  bk_qty_001?: number | string | null
+  bk_qty_002?: number | string | null
+  bk_qty_003?: number | string | null
+  bk_qty_004?: number | string | null
+  bk_qty_005?: number | string | null
+  bk_qty_006?: number | string | null
+  bk_qty_007?: number | string | null
+  bk_qty_008?: number | string | null
+  bk_qty_009?: number | string | null
+  bk_qty_010?: number | string | null
+  weighting_volatility_ratio?: number | string | null
+  volatility_influence_qty?: number | string | null
+  volatility_influence_previous_qty?: number | string | null
+  volatility_influence_degree?: number | string | null
+  all_material_qty?: number | string | null
+  per_influence_degree?: number | string | null
+  gap_qty?: number | string | null
+  volatility_ratio?: number | string | null
+  reason?: string | null
+  remarks?: string | null
+  last_update_date?: string | null
 }
 
-export interface MpsAdjustResponse {
-  id: number
-  entity: string
-  periodDate: string
-  periodLabel: string
-  updatedAt: string
-  kpi: MpsApiKpi[]
-  trend: { labels: string[]; cp: number[]; all: number[] }
-  inconsistency: { labels: string[]; totals: number[]; timeshift: number[]; rates: number[] }
-  lineSummary: { name: string; total: number; adjusted: number; ratio: number }[]
-  projectSummary: { project: string; planner: string; total: number; adjusted: number; ratio: number }[]
-  crossSummary: {
-    involvedMaterials: number
-    detailRecords: number
-    increase: number
-    decrease: number
-    net: number
-    exactHedge: number
-    exactTotal: number
-  }
-  crossMaterials: {
-    id: number
-    code: string
-    desc: string
-    project: string
-    factories: string
-    increase: number
-    decrease: number
-  }[]
-  crossDetails: {
-    id: number
-    code: string
-    factoryCode: string
-    factoryName: string
-    desc: string
-    project: string
-    previous: number
-    current: number
-    change: number
-    direction: string
-  }[]
-  skuRows: {
-    id: number
-    code: string
-    factory: string
-    factoryName: string
-    desc: string
-    project: string
-    productLine: string
-    planner: string
-    changedDays: number
-    suggested: number
-    adjusted: number
-    diff: number
-    involved: number
-  }[]
+export interface MpsOperationVolatilityProjectApi {
+  id?: number | string | null
+  workbench_code?: string | null
+  planning_period_type_code?: string | null
+  planning_period_code?: string | null
+  period_start_date?: string | null
+  figure_code?: string | null
+  material_scope_type?: string | null
+  product_line?: string | null
+  project_code?: string | null
+  planner_code?: string | null
+  planner_name?: string | null
+  bk_qty_001?: number | string | null
+  bk_qty_002?: number | string | null
+  bk_qty_003?: number | string | null
+  bk_qty_004?: number | string | null
+  bk_qty_005?: number | string | null
+  bk_qty_006?: number | string | null
+  bk_qty_007?: number | string | null
+  bk_qty_008?: number | string | null
+  bk_qty_009?: number | string | null
+  bk_qty_010?: number | string | null
+  influence_material?: string | null
+  weighting_volatility_ratio?: number | string | null
+  volatility_influence_qty?: number | string | null
+  volatility_influence_previous_qty?: number | string | null
+  volatility_influence_degree?: number | string | null
+  all_material_qty?: number | string | null
+  per_influence_degree?: number | string | null
+  gap_qty?: number | string | null
+  volatility_ratio?: number | string | null
+  reason?: string | null
+  remarks?: string | null
+  last_update_date?: string | null
+}
+
+export interface MpsOperationVolatilityProductLineApi {
+  id?: number | string | null
+  workbench_code?: string | null
+  planning_period_type_code?: string | null
+  planning_period_code?: string | null
+  period_start_date?: string | null
+  figure_code?: string | null
+  material_scope_type?: string | null
+  product_line?: string | null
+  bk_qty_001?: number | string | null
+  bk_qty_002?: number | string | null
+  bk_qty_003?: number | string | null
+  bk_qty_004?: number | string | null
+  bk_qty_005?: number | string | null
+  bk_qty_006?: number | string | null
+  bk_qty_007?: number | string | null
+  bk_qty_008?: number | string | null
+  bk_qty_009?: number | string | null
+  bk_qty_010?: number | string | null
+  material_count?: number | string | null
+  weighting_volatility_ratio?: number | string | null
+  volatility_influence_qty?: number | string | null
+  volatility_influence_previous_qty?: number | string | null
+  volatility_influence_degree?: number | string | null
+  all_material_qty?: number | string | null
+  per_influence_degree?: number | string | null
+  last_update_date?: string | null
+}
+
+export interface MpsOperationValidityDataApi {
+  id?: number | string | null
+  workbench_code?: string | null
+  planning_period_type_code?: string | null
+  planning_period_code?: string | null
+  period_start_date?: string | null
+  figure_code?: string | null
+  material_scope_type?: string | null
+  material?: string | null
+  material_desc?: string | null
+  supply_unit_code?: string | null
+  supply_center_code?: string | null
+  product_line?: string | null
+  project_code?: string | null
+  planner_code?: string | null
+  planner_name?: string | null
+  bk_qty_001?: number | string | null
+  bk_qty_002?: number | string | null
+  bk_qty_003?: number | string | null
+  bk_qty_004?: number | string | null
+  bk_qty_005?: number | string | null
+  bk_qty_006?: number | string | null
+  bk_qty_007?: number | string | null
+  bk_qty_008?: number | string | null
+  bk_qty_009?: number | string | null
+  bk_qty_010?: number | string | null
+  plan_qty?: number | string | null
+  validity_rate?: number | string | null
+  cumulative_validity_rate_001?: number | string | null
+  cumulative_validity_rate_002?: number | string | null
+  cumulative_validity_rate_003?: number | string | null
+  cumulative_validity_rate_004?: number | string | null
+  qty_diff_rate?: number | string | null
+  deviation_type?: string | null
+  wip_order_qty?: number | string | null
+  process_adjust_qty?: number | string | null
+  last_update_date?: string | null
 }
 
 export interface MpsEffectivenessResponse {
@@ -272,17 +291,6 @@ export interface MpsEffectivenessMaterialApi {
   adjust: number
   factory: string
   hasVolume: boolean
-}
-
-export interface MpsReasonEditRecord {
-  scopeType: string
-  entity: string
-  periodDate: string
-  targetCode: string
-  reason: string | null
-  note: string | null
-  editedBy: string | null
-  editedAt: string | null
 }
 
 export interface MpsPeriodOption {

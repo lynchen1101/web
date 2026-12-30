@@ -18,22 +18,7 @@
         </button>
       </div>
 
-      <div v-if="rangeMode" class="mps-period-field mps-range-field">
-        <span>范围</span>
-        <span class="mps-select">
-          <select :value="rangeStart" aria-label="起始期次" @change="onRangeChange($event, 'start')">
-            <option v-for="option in rangeList" :key="option" :value="option">{{ option }}</option>
-          </select>
-        </span>
-        <span class="mps-range-arrow">→</span>
-        <span class="mps-select">
-          <select :value="rangeEnd" aria-label="结束期次" @change="onRangeChange($event, 'end')">
-            <option v-for="option in rangeList" :key="option" :value="option">{{ option }}</option>
-          </select>
-        </span>
-      </div>
-
-      <label v-else class="mps-period-field">
+      <label class="mps-period-field">
         <span>期次</span>
         <span class="mps-select mps-period-select">
           <select :value="period" aria-label="期次" @change="onPeriodChange">
@@ -81,7 +66,7 @@ import { computed } from 'vue'
 import { ENTITY_OPTIONS } from '../constants'
 import type { MpsEntity } from '../types'
 
-const TABS = ['波动率分析', '均衡性分析', '多期趋势', '主计划调整比例', '计划有效性']
+const TABS = ['波动率分析', '均衡性分析', '计划有效性']
 
 const props = withDefaults(
   defineProps<{
@@ -89,18 +74,10 @@ const props = withDefaults(
     period: string
     updatedAt: string
     activeTab: string
-    rangeMode?: boolean
-    rangeStart?: string
-    rangeEnd?: string
-    rangeOptions?: string[]
     periodOptions?: string[]
     statusText?: string
   }>(),
   {
-    rangeMode: false,
-    rangeStart: '',
-    rangeEnd: '',
-    rangeOptions: () => [],
     periodOptions: () => [],
     statusText: '',
   },
@@ -110,22 +87,13 @@ const emit = defineEmits<{
   (event: 'update:entity', value: MpsEntity): void
   (event: 'update:period', value: string): void
   (event: 'update:activeTab', value: string): void
-  (event: 'update:rangeStart', value: string): void
-  (event: 'update:rangeEnd', value: string): void
   (event: 'refresh'): void
   (event: 'upload'): void
 }>()
 
 const periodList = computed(() => props.periodOptions)
-const rangeList = computed(() => props.rangeOptions)
 
 function onPeriodChange(event: Event) {
   emit('update:period', (event.target as HTMLSelectElement).value)
-}
-
-function onRangeChange(event: Event, which: 'start' | 'end') {
-  const value = (event.target as HTMLSelectElement).value
-  if (which === 'start') emit('update:rangeStart', value)
-  else emit('update:rangeEnd', value)
 }
 </script>

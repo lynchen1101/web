@@ -62,334 +62,6 @@ export function periodOptionRows() {
   return rows
 }
 
-export function volatilityPayload(entity: string, period: string) {
-  const scale = scaleOf(entity)
-  const seed = PERIODS.indexOf(period) + 1 || 3
-  const distribution = [
-    ['<10%', 186], ['10-20%', 142], ['20-30%', 118], ['30-40%', 96],
-    ['40-50%', 74], ['50-60%', 61], ['60-70%', 48], ['70-80%', 33],
-    ['80-90%', 22], ['≥90%', 14],
-  ].map(([label, count], index) => {
-    const value = Math.round(Number(count) * scale * (1 + seed * 0.02) * (index % 2 === 0 ? 1 : 0.92))
-    return { label, count: value, ratio: 0, color: '' }
-  })
-  const distributionTotal = distribution.reduce((sum, item) => sum + item.count, 0)
-  for (const item of distribution) item.ratio = Math.round((item.count / distributionTotal) * 1000) / 10
-
-  const productLines = LINES.map((line, index) => ({
-    name: line.name,
-    weightedVolatility: wave(seed, index, 18 + index * 3.2, 4),
-    calcGap: Math.round(wave(seed, index, 1200 - index * 180, 400) * scale),
-    calcVolRatio: wave(seed, index + 2, 6 - index * 1.4, 3),
-    demand3w: Math.round((820000 - index * 110000) * scale),
-    demandShare: Math.round((28 - index * 3.6) * 10) / 10,
-    materialCount: Math.round((86 - index * 8) * (entity === 'all' ? 1.8 : 1)),
-    contribution: wave(seed, index, 4.8 - index * 0.6, 0.8),
-  }))
-
-  const topGroups = ['手持1组', '消费'].map((line, groupIndex) => {
-    const projects = PROJECTS.filter((item) => item.line === line).concat(PROJECTS.slice(groupIndex, groupIndex + 3)).slice(0, 3)
-    return {
-      productLine: line,
-      enteredProjects: 8 + groupIndex,
-      materialCount: 46 - groupIndex * 6,
-      highVolCount: 12 - groupIndex,
-      totalImpact: Math.round((3.6 - groupIndex * 0.4) * 100) / 100,
-      allListed: false,
-      top5Impact: Math.round((2.4 - groupIndex * 0.3) * 100) / 100,
-      projects: projects.map((project, index) => ({
-        id: groupIndex * 10 + index + 1,
-        code: project.code,
-        productLine: line,
-        planner: project.planner,
-        highVolMaterials: 6 - index,
-        materialCount: 18 - index * 2,
-        weeks: [0, 1, 2].map((week) => ({
-          current: Math.round((4200 - index * 500 - week * 180) * scale),
-          previous: Math.round((3900 - index * 420 - week * 120) * scale),
-        })),
-        currentTotal: Math.round((11800 - index * 900) * scale),
-        previousTotal: Math.round((10400 - index * 700) * scale),
-        weightedVolatility: wave(seed, index, 32 - index * 4, 3),
-        impact: Math.round((1.2 - index * 0.25) * 100) / 100,
-        calcVolRatio: wave(seed, index, 8 - index, 2),
-        keyMaterial: MATERIALS[index][0],
-        reason: index === 0 ? '需求变更-大货加减单' : '',
-        reasonAuthor: index === 0 ? '陈一' : undefined,
-        reasonAt: index === 0 ? '2026-12-15 18:20' : undefined,
-      })),
-    }
-  })
-
-  const detailRows = MATERIALS.map(([code, name, version], index) => {
-    const project = PROJECTS[index % PROJECTS.length]
-    const current = [0, 1, 2, 3].map((week) => Math.round((1800 - index * 70 - week * 90) * scale))
-    const previous = current.map((value, week) => Math.round(value * (0.82 + week * 0.03)))
-    return {
-      id: index + 1,
-      code,
-      name,
-      version,
-      productLine: project.line,
-      projectCode: project.code,
-      planner: project.planner,
-      current,
-      previous,
-      totalCurrent: current.reduce((sum, value) => sum + value, 0),
-      totalPrevious: previous.reduce((sum, value) => sum + value, 0),
-      volatility: wave(seed, index, 12 + (index % 5) * 8, 4),
-      impact: Math.round((0.8 - index * 0.04) * 100) / 100,
-      calcVolRatio: wave(seed, index, 5 - index * 0.4, 2),
-      calcGap: Math.round((640 - index * 40) * scale),
-      reason: index === 1 ? '执行异常-生产落产' : '',
-      reasonAuthor: index === 1 ? '李明' : undefined,
-      reasonAt: index === 1 ? '2026-12-14 11:05' : undefined,
-      note: index === 1 ? '示例备注：落产已反馈产线' : '',
-      highVol: index % 4 === 0,
-    }
-  })
-
-  return {
-    id: 1,
-    entity,
-    periodDate: period,
-    periodLabel: periodLabel(period),
-    updatedAt: '2026-12-16 09:40:00',
-    dataSource: 'mock',
-    generatedAt: '2026-12-16 09:40:00',
-    kpi: [
-      kpi('vol', '加权波动率', `${(18.6 * (entity === 'all' ? 1.12 : 1)).toFixed(1)}%`, '相对上期', 'up', { delta: '+1.4pt', deltaTone: 'up', tag: 'CP' }),
-      kpi('demand', '3周需求量', `${Math.round(186.4 * scale)}万`, '有需求物料', 'primary'),
-      kpi('high', '高波动物料', String(Math.round(86 * scale)), '波动率 ≥ 50%', 'down', { delta: '-6', deltaTone: 'good' }),
-      kpi('impact', '整体影响', '3.8 pt', '对计划偏差贡献', 'primary'),
-    ],
-    distributionTotal,
-    distribution,
-    productLines,
-    topGroups,
-    detailRows,
-  }
-}
-
-export function balancePayload(entity: string, period: string) {
-  const scale = scaleOf(entity)
-  const weeks = [
-    { label: 'W1', value: Math.round(420000 * scale), share: 31.2 },
-    { label: 'W2', value: Math.round(310000 * scale), share: 23.0 },
-    { label: 'W3', value: Math.round(356000 * scale), share: 26.4 },
-    { label: 'W4', value: Math.round(262000 * scale), share: 19.4 },
-  ]
-  const months = ['2026-09', '2026-10', '2026-11', '2026-12'].map((month, index) => ({
-    month,
-    value: Math.round((980000 - index * 60000) * scale),
-    share: Math.round((28 - index * 2.2) * 10) / 10,
-  }))
-  return {
-    id: 2,
-    entity,
-    periodDate: period,
-    periodLabel: periodLabel(period),
-    updatedAt: '2026-12-16 09:40:00',
-    kpi: [
-      kpi('balance', '均衡率', '76.4%', '四周计划量', 'primary', { delta: '+2.1pt', deltaTone: 'good' }),
-      kpi('peak', '峰值占比', '31.2%', '最高周 / 四周', 'up'),
-      kpi('empty', '空窗周', '14', '项目存在空周', 'down'),
-      kpi('grade', 'A/B 占比', '61%', '项目评级', 'primary'),
-    ],
-    weeklyDistribution: weeks,
-    monthlyTable: months,
-    monthlyTotal: { value: months.reduce((sum, row) => sum + row.value, 0), share: 100 },
-    ratingDistribution: [
-      { label: 'A', value: 18, color: '#1e7a4c' },
-      { label: 'B', value: 24, color: '#2563eb' },
-      { label: 'C', value: 15, color: '#b7791f' },
-      { label: 'D', value: 8, color: '#c2410c' },
-      { label: 'E', value: 4, color: '#c0392b' },
-    ],
-    projectRows: PROJECTS.map((project, index) => ({
-      project: project.code,
-      planner: project.planner,
-      codeCount: 22 - index * 2,
-      total4w: Math.round((48000 - index * 4200) * scale),
-      weeks: [0, 1, 2, 3].map((week) => Math.round((14000 - index * 800 - week * 900) * scale)),
-      peakShare: 28 + index * 2.4,
-      peakRatio: 1.4 + index * 0.15,
-      emptyWeeks: index % 3,
-      balanceRate: 88 - index * 6,
-      grade: 'ABCDE'[index % 5],
-    })),
-  }
-}
-
-export function trendPayload(entity: string, start: string, end: string) {
-  const from = PERIODS.indexOf(start)
-  const to = PERIODS.indexOf(end)
-  const dates = PERIODS.slice(from >= 0 ? from : 0, (to >= 0 ? to : PERIODS.length - 1) + 1)
-  const labels = dates.map(periodLabel)
-  const scale = scaleOf(entity)
-  return {
-    id: 3,
-    entity,
-    rangeStartDate: dates[0] ?? start,
-    rangeEndDate: dates[dates.length - 1] ?? end,
-    rangeStartLabel: periodLabel(dates[0] ?? start),
-    rangeEndLabel: periodLabel(dates[dates.length - 1] ?? end),
-    updatedAt: '2026-12-16 09:40:00',
-    kpi: [
-      kpi('trend-vol', '波动率走势', '16.8% → 21.4%', `${dates.length} 个期次`, 'up'),
-      kpi('trend-bal', '均衡率走势', '71% → 76%', 'CP 整机', 'primary', { delta: '+5pt', deltaTone: 'good' }),
-      kpi('trend-add', '首月新增', '126', '物料条目', 'primary'),
-    ],
-    periods: dates,
-    periodLabels: labels,
-    volatilityTrend: {
-      all: dates.map((_, index) => wave(2, index, 20, 4)),
-      cp: dates.map((_, index) => wave(3, index, 16, 3)),
-    },
-    volatilityDetail: dates.map((date, index) => ({
-      period: periodLabel(date),
-      materials: Math.round((420 + index * 12) * scale),
-      total3w: Math.round((1600000 + index * 40000) * scale),
-      allVol: wave(2, index, 20, 3),
-      allDiff: index === 0 ? null : wave(2, index, 0.8, 1.2),
-      cpVol: wave(3, index, 16, 2.4),
-      cpDiff: index === 0 ? null : wave(3, index, 0.4, 1),
-      under10: wave(4, index, 22, 4),
-      ge90: Math.round(10 + index * 1.5),
-    })),
-    distributionPeriods: [
-      { code: '<30%', shares: [42, 38, 36, 33], color: '#1a3d7f' },
-      { code: '30-60%', shares: [34, 36, 35, 37], color: '#d99b3c' },
-      { code: '≥60%', shares: [24, 26, 29, 30], color: '#b9262e' },
-    ],
-    distributionWeeks: ['W1', 'W2', 'W3', 'W4'],
-    balanceTrend: {
-      all: dates.map((_, index) => wave(5, index, 70, 4)),
-      cp: dates.map((_, index) => wave(6, index, 76, 3)),
-    },
-    balanceDetail: dates.map((date, index) => ({
-      period: periodLabel(date),
-      range: '四周',
-      total4w: Math.round((1200000 + index * 20000) * scale),
-      allBalance: wave(5, index, 70, 3),
-      cpBalance: wave(6, index, 76, 2),
-      peakRatio: 1.35 + index * 0.04,
-      cpWeighted: wave(6, index, 74, 2),
-      cpQualified: Math.round(40 + index * 2),
-    })),
-    productLineSeries: LINES.slice(0, 4).map((line, index) => ({
-      name: line.name,
-      color: line.color,
-      dashed: index === 3,
-      values: dates.map((_, periodIndex) => wave(index + 1, periodIndex, 18 + index * 2, 3)),
-    })),
-    firstMonthRows: dates.map((date, index) => ({
-      period: periodLabel(date),
-      added: Math.round((28 + index * 4) * scale),
-      count: Math.round((90 + index * 6) * scale),
-      share: 12 + index,
-      topPlanner: PROJECTS[index % PROJECTS.length].planner,
-      maxSingle: Math.round((6400 - index * 200) * scale),
-    })),
-    plannerMatrix: PROJECTS.slice(0, 4).map((project) => ({
-      planner: project.planner,
-      values: dates.map((_, index) => Math.round((8 + index) * scale)),
-    })),
-    projectContributions: PROJECTS.map((project, index) => ({
-      project: project.code,
-      values: dates.map((_, periodIndex) => Math.round((2.4 - index * 0.2 + periodIndex * 0.15) * 100) / 100),
-      total: Math.round((12 - index) * 10) / 10,
-    })),
-  }
-}
-
-export function adjustPayload(entity: string, period: string) {
-  const scale = scaleOf(entity)
-  const labels = PERIODS.map(periodLabel)
-  return {
-    id: 4,
-    entity,
-    periodDate: period,
-    periodLabel: periodLabel(period),
-    updatedAt: '2026-12-16 09:40:00',
-    kpi: [
-      kpi('adjust', '调整比例', '23.6%', '发生调整的物料', 'up', { delta: '+1.8pt', deltaTone: 'up' }),
-      kpi('sku', '调整 SKU', String(Math.round(146 * scale)), '本期', 'primary'),
-      kpi('cross', '跨工厂对冲', '18', '数量完全对冲', 'primary'),
-      kpi('net', '净调整量', `${Math.round(2.4 * scale)}万`, '增加减减少', 'down'),
-    ],
-    trend: {
-      labels,
-      cp: PERIODS.map((_, index) => wave(1, index, 22, 4)),
-      all: PERIODS.map((_, index) => wave(2, index, 27, 4)),
-    },
-    inconsistency: {
-      labels: ['手持1组', '消费', '行业', '农机', '手持2组'],
-      totals: [42, 36, 28, 18, 22].map((value) => Math.round(value * scale)),
-      timeshift: [16, 11, 9, 6, 8].map((value) => Math.round(value * scale)),
-      rates: [18.2, 16.4, 14.1, 11.6, 13.3],
-    },
-    lineSummary: LINES.map((line, index) => ({
-      name: line.name,
-      total: Math.round((220 - index * 24) * scale),
-      adjusted: Math.round((48 - index * 5) * scale),
-      ratio: Math.round((22 - index * 1.6) * 10) / 10,
-    })),
-    projectSummary: PROJECTS.map((project, index) => ({
-      project: project.code,
-      planner: project.planner,
-      total: Math.round((80 - index * 8) * scale),
-      adjusted: Math.round((18 - index) * scale),
-      ratio: Math.round((24 - index * 2) * 10) / 10,
-    })),
-    crossSummary: {
-      involvedMaterials: Math.round(36 * scale),
-      detailRecords: Math.round(74 * scale),
-      increase: Math.round(18600 * scale),
-      decrease: Math.round(14200 * scale),
-      net: Math.round(4400 * scale),
-      exactHedge: 8,
-      exactTotal: 18,
-    },
-    crossMaterials: MATERIALS.slice(0, 6).map(([code, desc], index) => ({
-      id: index + 1,
-      code,
-      desc,
-      project: PROJECTS[index % PROJECTS.length].code,
-      factories: '1000 / 1200',
-      increase: Math.round((3200 - index * 200) * scale),
-      decrease: Math.round((2800 - index * 180) * scale),
-    })),
-    crossDetails: MATERIALS.slice(0, 6).map(([code, desc], index) => ({
-      id: index + 1,
-      code,
-      factoryCode: index % 2 === 0 ? '1000' : '1200',
-      factoryName: index % 2 === 0 ? '深圳工厂' : '东莞工厂',
-      desc,
-      project: PROJECTS[index % PROJECTS.length].code,
-      previous: Math.round(5000 * scale),
-      current: Math.round((5000 + (index % 2 === 0 ? 600 : -480)) * scale),
-      change: index % 2 === 0 ? Math.round(600 * scale) : Math.round(-480 * scale),
-      direction: index % 2 === 0 ? '增加' : '减少',
-    })),
-    skuRows: MATERIALS.slice(0, 8).map(([code, desc], index) => ({
-      id: index + 1,
-      code,
-      factory: index % 2 === 0 ? '1000' : '1200',
-      factoryName: index % 2 === 0 ? '深圳工厂' : '东莞工厂',
-      desc,
-      project: PROJECTS[index % PROJECTS.length].code,
-      productLine: PROJECTS[index % PROJECTS.length].line,
-      planner: PROJECTS[index % PROJECTS.length].planner,
-      changedDays: 2 + (index % 4),
-      suggested: Math.round((4000 - index * 120) * scale),
-      adjusted: Math.round((3600 - index * 80) * scale),
-      diff: Math.round((-400 - index * 20) * scale),
-      involved: 3 + (index % 3),
-    })),
-  }
-}
-
 export function effectivenessPayload(entity: string, period: string) {
   const scale = scaleOf(entity)
   const weekLabels = ['W1', 'W2', 'W3', 'W4']
@@ -482,4 +154,51 @@ export function effectivenessPayload(entity: string, period: string) {
     projectMaterials,
     materialRows: materials,
   }
+}
+
+export function volatilityDetailRows(entity: string, period: string) {
+  const scale = scaleOf(entity)
+  const rows: Record<string, unknown>[] = []
+  MATERIALS.forEach(([code], index) => {
+    const project = PROJECTS[index % PROJECTS.length]
+    const current = [0, 1, 2, 3].map((week) =>
+      Math.round((1800 - index * 70 - week * 90) * scale),
+    )
+    const previous =
+      index === MATERIALS.length - 1
+        ? [0, 0, 0, 0]
+        : current.map((value, week) => Math.round(value * (0.82 + week * 0.03)))
+    ;(
+      [
+        ['CURRENT', current],
+        ['PREVIOUS', previous],
+      ] as const
+    ).forEach(([figure, qty]) => {
+      rows.push({
+        id: `${index + 1}-${figure}`,
+        workbench_code: 'MASTER_PRODUCTION_SCHEDULE',
+        planning_period_code: `W-${period.replace(/-/g, '')}`,
+        period_start_date: period,
+        figure_code: figure,
+        material_scope_type: entity === 'all' ? 'ALL' : 'CP',
+        material: code,
+        supply_unit_code: `SU-${(index % 3) + 1}`,
+        supply_center_code: '1000',
+        product_line: project.line,
+        project_code: project.code,
+        planner_code: `P${(index % 6) + 1}`,
+        planner_name: project.planner,
+        bk_qty_001: qty[0],
+        bk_qty_002: qty[1],
+        bk_qty_003: qty[2],
+        bk_qty_004: qty[3],
+        bk_qty_005: qty.reduce((sum, value) => sum + value, 0),
+        reason:
+          index === 0 ? '需求变更-大货SKU调整' : index === 1 ? '执行异常-生产落产' : null,
+        remarks: index === 1 ? '示例备注：落产已反馈产线' : null,
+        last_update_date: '2026-12-16 09:40:00',
+      })
+    })
+  })
+  return rows
 }
