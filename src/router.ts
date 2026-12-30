@@ -10,6 +10,7 @@ import Preview from './pages/Preview.vue'
 import MpsReport from './pages/MpsReport.vue'
 import MaterialReport from './pages/MaterialReport.vue'
 import OperationsEntry from './pages/OperationsEntry.vue'
+import ProjectPlanReport from './pages/ProjectPlanReport.vue'
 import PrRelease from './mpo/pages/PrRelease.vue'
 import MrpAccuracy from './mpo/pages/MrpAccuracy.vue'
 import CallRelease from './mpo/pages/CallRelease.vue'
@@ -27,6 +28,7 @@ export const router = createRouter({
     { path: '/ask', component: () => import('./pages/AskData.vue') },
     { path: '/mps', component: MpsReport },
     { path: '/operations', component: OperationsEntry },
+    { path: '/project-plan', component: ProjectPlanReport },
     { path: '/operations/:id(\\d+)', component: () => import('./pages/OperationsReport.vue') },
     { path: '/operations/screen', component: () => import('./pages/OperationsScreen.vue') },
     { path: '/material', component: MaterialReport },

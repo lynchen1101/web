@@ -17,6 +17,7 @@ const screenBoard = computed(() => route.path === '/operations/screen')
 const links = computed(() => [
   { label: '智能问数', to: '/ask', icon: 'M5 6h14M5 12h9M5 18h6m8-8 2 2 4-4' },
   { label: '运营一致性报表', to: operations.value, icon: 'M4 5h16M4 11h9M4 17h6m4-1 3 3 5-6' },
+  { label: '项目计划一览表', to: '/project-plan', icon: 'M4 5h16v14H4zM4 9h16M9 9v10' },
   { label: '主计划运营指标', to: '/mps', icon: 'M4 19V10m5 9V4m5 15v-7m5 7V7' },
   { label: 'MRP 运营指标', to: '/material', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' },
   { label: '加工计划运营指标', to: '/process', icon: 'M3 19h18M4 15l6-7 4 4 6-8' },
@@ -27,6 +28,7 @@ const section = computed(() => links.value.find(item => route.path === item.to)?
     : route.path.startsWith('/designer/') ? '报表设计'
       : route.path === '/operations/screen' ? '运营一致性指挥大屏'
         : route.path.startsWith('/operations') ? '运营一致性报表'
+          : route.path === '/project-plan' ? '项目计划一览表'
           : route.path === '/ask' ? '智能问数'
             : '报表预览'))
 
