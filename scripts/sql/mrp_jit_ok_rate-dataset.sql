@@ -18,6 +18,7 @@ raw as (
   cross join params p
   where lower(btrim(d.planning_period_code)) = p.period_key
     and d.figure_code = p.figure
+    and p.figure in ('DUN-DAY', 'DUN-TIME')
     and (
       p.org_code is null
       or btrim(d.organization_code) = p.org_code

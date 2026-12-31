@@ -6,5 +6,6 @@ select
 from themetis_data.mrp_business_jit_ok_rate
 where planning_period_code is not null
   and btrim(planning_period_code) <> ''
+  and figure_code in ('DUN-DAY', 'DUN-TIME')
 group by lower(btrim(planning_period_code))
 order by max(planning_period_code) desc

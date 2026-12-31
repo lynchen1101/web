@@ -17,7 +17,7 @@
   function buildRunBody(figureCode) {
     const body = {
       planning_period_code: periodFromPage(),
-      figure_code: figureCode || "DUN-WEEK"
+      figure_code: figureCode || "DUN-DAY"
     };
     const org = orgFromPage();
     if (org) body.organization_code = org;

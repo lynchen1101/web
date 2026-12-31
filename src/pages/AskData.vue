@@ -7,7 +7,6 @@ import { renderAskMarkdown } from '../askMarkdown'
 import AskChart from '../components/AskChart.vue'
 import type {
   AskAnswer,
-  AskCandidateTable,
   AskClarification,
   AskConversationSummary,
   AskFavorite,
@@ -55,9 +54,14 @@ const conversationId = ref(sessionStorage.getItem('report-studio:ask-conversatio
 const conversations = ref<AskConversationSummary[]>([])
 const favorites = ref<AskFavorite[]>([])
 
-const samples = computed(() =>
-  catalog.value.metrics.flatMap(metric => metric.sampleQuestions || []).slice(0, 8),
-)
+const reportSamples = [
+  '物料计划准确率怎么计算？',
+  '按工厂统计未完工工单份数和过期工单数',
+]
+const samples = computed(() => [
+  ...reportSamples,
+  ...catalog.value.metrics.flatMap(metric => metric.sampleQuestions || []),
+].slice(0, 8))
 const defaultScope = computed(() => {
   const parts: string[] = []
   if (catalog.value.defaultDatasourceId) parts.push(`数据源 #${catalog.value.defaultDatasourceId}`)
@@ -105,7 +109,7 @@ async function restoreConversation(id: string) {
       text: item.text,
       answer: item.answer,
       error: item.error,
-      pendingQuestion: item.pendingQuestion || (item.answer?.needsSqlConfirm || item.answer?.needsClarification ? item.answer.question : undefined),
+      pendingQuestion: item.pendingQuestion || (item.answer?.needsClarification ? item.answer.question : undefined),
       feedback: item.feedback,
       chartKind: inferAskChart(item.answer?.columns, item.answer?.rows, item.answer?.question || item.text)?.kind,
     }))
@@ -155,33 +159,6 @@ function tableOf(answer?: AskAnswer) {
   return matched?.[1]
 }
 
-function candidateTitle(candidate: AskCandidateTable) {
-  if (candidate.schema && candidate.name) return `${candidate.schema}.${candidate.name}`
-  return candidate.name || candidate.schema || ''
-}
-
-function candidateSubtitle(candidate: AskCandidateTable) {
-  const columns = (candidate.matchedColumns || [])
-    .map(column => column.name)
-    .filter((name): name is string => Boolean(name))
-    .slice(0, 3)
-  if (candidate.comment && columns.length) return `${candidate.comment} · ${columns.join('、')}`
-  if (columns.length) return `匹配字段 ${columns.join('、')}`
-  return candidate.comment || ''
-}
-
-async function chooseTable(item: ChatItem, candidate: AskCandidateTable) {
-  const schema = candidate.schema
-  const name = candidate.name
-  if (!schema || !name) return
-  const title = `${schema}.${name}`
-  await ask(
-    title,
-    { type: 'table', id: title, title, subtitle: candidateSubtitle(candidate), schema, name },
-    item.answer?.question || item.pendingQuestion || item.text,
-  )
-}
-
 async function ask(text?: string, clarification?: AskClarification, pendingQuestion?: string) {
   const q = (pendingQuestion ?? text ?? question.value).trim()
   if (!q || loading.value) return
@@ -215,7 +192,7 @@ async function ask(text?: string, clarification?: AskClarification, pendingQuest
       role: 'assistant',
       text: answer.conclusion,
       answer,
-      pendingQuestion: answer.needsClarification || answer.needsSqlConfirm ? q : undefined,
+      pendingQuestion: answer.needsClarification ? q : undefined,
       chartKind: inferAskChart(answer.columns, answer.rows, q)?.kind,
     })
     await refreshSideLists()
@@ -233,65 +210,6 @@ async function ask(text?: string, clarification?: AskClarification, pendingQuest
 
 async function choose(item: ChatItem, option: AskClarification) {
   await ask(option.title, option, item.pendingQuestion || item.answer?.question)
-}
-
-async function confirmSql(item: ChatItem) {
-  const pending = item.pendingQuestion || item.answer?.question
-  const sql = item.answer?.sql
-  if (!pending || !sql || loading.value) return
-  if (item.answer) item.answer.needsSqlConfirm = false
-  messages.value.push({ role: 'user', text: '确认执行探索 SQL' })
-  loading.value = true
-  currentStage.value = 'execute'
-  progress.value = '正在执行已确认的探索 SQL'
-  await scrollBottom()
-  try {
-    const answer = await api.askDataStream(
-      {
-        question: pending,
-        conversationId: conversationId.value,
-        history: historyPayload().slice(0, -1),
-        confirmSql: true,
-        sql,
-        previewId: item.answer?.previewId,
-        semanticVersion: item.answer?.semanticVersion,
-      },
-      stage => {
-        currentStage.value = stageAlias[stage.stage] || stage.stage || currentStage.value
-        progress.value = stage.message || progress.value
-      },
-    )
-    if (answer.conversationId) {
-      conversationId.value = answer.conversationId
-      sessionStorage.setItem('report-studio:ask-conversation', conversationId.value)
-    }
-    messages.value.push({
-      id: answer.assistantMessageId,
-      role: 'assistant',
-      text: answer.conclusion,
-      answer,
-      chartKind: inferAskChart(answer.columns, answer.rows, pending)?.kind,
-    })
-    await refreshSideLists()
-  } catch (error) {
-    messages.value.push({
-      role: 'assistant',
-      text: error instanceof Error ? error.message : '问数失败',
-      error: 'ask',
-    })
-  } finally {
-    loading.value = false
-    await scrollBottom()
-  }
-}
-
-function cancelSql(item: ChatItem) {
-  if (item.answer) item.answer.needsSqlConfirm = false
-}
-
-function showSqlConfirm(item: ChatItem, index: number) {
-  if (!item.answer?.needsSqlConfirm || !item.answer.sql) return false
-  return !messages.value.slice(index + 1).some(next => next.answer?.sql === item.answer?.sql && (next.answer?.rows?.length || 0) > 0)
 }
 
 async function feedback(item: ChatItem, value: 'up' | 'down') {
@@ -370,7 +288,7 @@ function stageIndex(id: string) {
       <header class="ask-head">
         <div>
           <h1>智能问数</h1>
-          <p>用业务语言提问。能对上已发布口径时按指标查询；对不上时按数据源元数据生成只读 SQL。当前版本 {{ catalog.semanticVersion || catalog.version || '—' }}</p>
+          <p>用业务语言提问。能对上已发布口径时按指标查询；已收录的运营报表可依据知识口径做受控统计并出图；未覆盖时会明确说明。当前版本 {{ catalog.semanticVersion || catalog.version || '—' }}</p>
         </div>
         <div class="ask-scope">
           <span class="ask-scope-note" title="数据源和租户由服务端默认配置决定">默认范围：{{ defaultScope }}</span>
@@ -392,6 +310,12 @@ function stageIndex(id: string) {
               <b>相关文档</b>
               <p v-for="doc in item.answer.relatedDocuments" :key="doc.id">{{ doc.title }}{{ doc.snippet ? '：' + doc.snippet : '' }}</p>
             </div>
+            <div v-if="item.answer?.knowledgeSources?.length" class="ask-docs">
+              <b>知识来源</b>
+              <p v-for="source in item.answer.knowledgeSources" :key="source.id">
+                {{ source.title }}<template v-if="source.section && source.section !== source.title"> · {{ source.section }}</template>
+              </p>
+            </div>
             <div v-if="item.answer?.sqlExamples?.length" class="ask-docs">
               <b>已确认样例</b>
               <p v-for="example in item.answer.sqlExamples" :key="example.id || example.question">{{ example.question }}</p>
@@ -404,14 +328,6 @@ function stageIndex(id: string) {
                 </li>
               </ul>
             </details>
-            <div v-if="showSqlConfirm(item, index)" class="ask-confirm">
-              <p>已生成探索性只读 SQL，确认后才会查询。</p>
-              <pre>{{ item.answer?.sql }}</pre>
-              <div class="ask-actions">
-                <button type="button" @click="confirmSql(item)">确认执行</button>
-                <button type="button" @click="cancelSql(item)">取消</button>
-              </div>
-            </div>
             <div
               v-if="item.answer?.needsClarification && (item.answer.clarifications?.length || item.answer.missingFields?.length)"
               class="ask-clarify"
@@ -429,26 +345,10 @@ function stageIndex(id: string) {
                 <small v-if="option.subtitle">{{ option.subtitle }}</small>
               </button>
             </div>
-            <div
-              v-if="item.answer?.candidates?.length && !item.answer?.clarifications?.length"
-              class="ask-clarify"
-            >
-              <p>候选表，可直接选择后继续查询：</p>
-              <button
-                v-for="(candidate, candidateIndex) in item.answer.candidates"
-                :key="candidateTitle(candidate) + candidateIndex"
-                v-show="candidateTitle(candidate)"
-                type="button"
-                @click="chooseTable(item, candidate)"
-              >
-                <b>{{ candidateTitle(candidate) }}</b>
-                <small v-if="candidateSubtitle(candidate)">{{ candidateSubtitle(candidate) }}</small>
-              </button>
-            </div>
-            <template v-if="(item.answer?.matched || item.answer?.sql) && !showSqlConfirm(item, index) && !item.answer?.fromDocuments">
+            <template v-if="(item.answer?.matched || item.answer?.sql) && !item.answer?.fromDocuments">
               <dl class="ask-meta">
-                <div><dt>指标</dt><dd>{{ item.answer.metric?.title || '探索性查询' }} · {{ item.answer.certified ? '已认证' : '探索性' }}</dd></div>
-                <div><dt>口径</dt><dd>{{ item.answer.formula || '按数据源元数据生成只读 SQL' }}</dd></div>
+                <div><dt>指标</dt><dd>{{ item.answer.metric?.title || (item.answer.kind === 'report_query' ? '报表查询' : item.answer.kind === 'workbench_query' ? '工作台查询' : '问数结果') }} · {{ item.answer.certified ? '已认证' : (item.answer.kind === 'workbench_query' ? '工作台只读数据' : '报表知识口径') }}</dd></div>
+                <div><dt>口径</dt><dd>{{ item.answer.formula || (item.answer.kind === 'workbench_query' ? '按 APS 工作台知识直接查询引擎输出表（只读）' : '按已收录的运营报表知识生成只读 SQL') }}</dd></div>
                 <div><dt>期次 / 租户</dt><dd>{{ item.answer.period || '按日期范围' }} / {{ item.answer.tenantId }}</dd></div>
                 <div><dt>语义版本</dt><dd>{{ item.answer.semanticVersion || '—' }} / {{ item.answer.metricId || item.answer.metric?.id || 'explore' }}{{ item.answer.exampleId ? ' · ' + item.answer.exampleId : '' }}</dd></div>
                 <div><dt>queryId</dt><dd>{{ item.answer.queryId }}</dd></div>

@@ -169,6 +169,14 @@ export interface AskAnswer {
   semanticQuery?: Record<string, unknown>
   params?: Record<string, string>
   assistantMessageId?: string
+  knowledgeSources?: Array<{
+    id?: string
+    title?: string
+    section?: string
+    scope?: string
+    source?: string
+    path?: string
+  }>
 }
 
 export interface AskConversationSummary {

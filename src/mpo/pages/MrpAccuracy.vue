@@ -59,7 +59,7 @@
       <div class="chart-head">
         <div>
           <h2>物料计划准确率</h2>
-          <p class="sub">实际 / 计划，按 DUN-WEEK / DUN-DAY / DUN-TIME 维度</p>
+          <p class="sub">实际 / 计划，按 DUN-DAY / DUN-TIME 维度</p>
         </div>
         <div class="dims">
           <button

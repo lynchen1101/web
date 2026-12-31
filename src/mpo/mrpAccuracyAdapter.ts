@@ -1,4 +1,5 @@
-const FIGURE_WEEK = 'DUN-WEEK'
+// 数据集 6 只接受 DUN-DAY、DUN-TIME；未指定图码时使用可用的 DUN-DAY。
+const FIGURE_DEFAULT = 'DUN-DAY'
 const SOURCE_PLAN = 'MRP_PLAN'
 const FIXED_LV1 = ['结构件', '镜头模组', 'PCB', '一级料（电脑）']
 
@@ -126,7 +127,7 @@ function formatAxisLabel(raw: string) {
 }
 
 export function mrpAccuracyBuildDashboard(rows: JitOkRow[], filters: MrpAccuracyFilters) {
-  const figure = filters.dimension || FIGURE_WEEK
+  const figure = filters.dimension || FIGURE_DEFAULT
   const scoped = scopedRows(rows, filters, figure)
   const kpi = splitQty(scoped, figure).rate
   const lv1Rate = new Map(
@@ -180,4 +181,4 @@ export function mrpAccuracyMapApiRow(r: Record<string, unknown>): JitOkRow {
   }
 }
 
-export const MrpAccuracyFigureWeek = FIGURE_WEEK
+export const MrpAccuracyFigureDefault = FIGURE_DEFAULT

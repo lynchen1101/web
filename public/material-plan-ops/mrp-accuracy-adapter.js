@@ -1,9 +1,9 @@
 /**
  * 物料计划准确率：themetis_data.mrp_business_jit_ok_rate 行 → 看板视图。
- * 计划 source_code=MRP_PLAN；实际 source_code 与 figure_code 同名（DUN-WEEK 等）。
+ * 计划 source_code=MRP_PLAN；实际 source_code 与 figure_code 同名（DUN-DAY / DUN-TIME）。
  */
 (function (global) {
-  const FIGURE_WEEK = "DUN-WEEK";
+  const FIGURE_DEFAULT = "DUN-DAY";
   const SOURCE_PLAN = "MRP_PLAN";
   /** TOP 固定顺序（不按准确率排序） */
   const FIXED_LV1 = ["结构件", "镜头模组", "PCB", "一级料（电脑）"];
@@ -39,8 +39,8 @@
   }
 
   /**
-   * 以 DUN-WEEK 为例：计划 figure_code+source_code 均为维度码，实际 figure_code=维度码 且 source_code=维度码。
-   * 计划行：figure_code=DUN-WEEK 且 source_code=MRP_PLAN。
+   * 以 DUN-DAY 为例：计划 figure_code+source_code 均为维度码，实际 figure_code=维度码 且 source_code=维度码。
+   * 计划行：figure_code=DUN-DAY 且 source_code=MRP_PLAN。
    */
   function splitQty(rows, figureCode) {
     let actual = 0;
@@ -111,7 +111,7 @@
   }
 
   function buildDashboard(rows, filters) {
-    const figure = filters.dimension || FIGURE_WEEK;
+    const figure = filters.dimension || FIGURE_DEFAULT;
     const scoped = scopedRows(rows, filters, figure);
     const kpi = splitQty(scoped, figure).rate;
     const lv1Rate = new Map(
@@ -169,7 +169,8 @@
   }
 
   global.MrpAccuracyAdapter = {
-    FIGURE_WEEK,
+    FIGURE_DEFAULT,
+    FIGURE_WEEK: FIGURE_DEFAULT,
     SOURCE_PLAN,
     FIXED_LV1,
     buildDashboard,

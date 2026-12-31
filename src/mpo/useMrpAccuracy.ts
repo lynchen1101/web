@@ -9,7 +9,8 @@ import {
 import { mrpAccuracyUniquePeriodOptions } from './mrpAccuracyAdapter'
 import { waitForChartLayout } from './waitChartLayout'
 
-export const MRP_ACCURACY_FIGURES = ['DUN-WEEK', 'DUN-DAY', 'DUN-TIME'] as const
+// 报表 16 的数据集 6/195/299 只接受 DUN-DAY、DUN-TIME；DUN-WEEK 会被 SQL 过滤为空。
+export const MRP_ACCURACY_FIGURES = ['DUN-DAY', 'DUN-TIME'] as const
 
 type TrendView = ReturnType<typeof buildMrpAccuracyBoard>['trend']
 type Lv2View = ReturnType<typeof buildMrpAccuracyBoard>['lv2']
@@ -26,7 +27,7 @@ export function useMrpAccuracy(opts: {
   const periodMeta = ref<Record<string, { start: string; end: string }>>({})
   const orgCode = ref('')
   const orgChoices = ref<string[]>([])
-  const dimension = ref<(typeof MRP_ACCURACY_FIGURES)[number]>('DUN-WEEK')
+  const dimension = ref<(typeof MRP_ACCURACY_FIGURES)[number]>('DUN-DAY')
   const statusHint = ref(
     '期次：数据集 mrp_jit_ok_rate_periods；看板：数据集 mrp_jit_ok_rate（SQL 聚合，表 themetis_data.mrp_business_jit_ok_rate）',
   )
