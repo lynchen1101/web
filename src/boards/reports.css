@@ -30,6 +30,7 @@
 .report-metrics strong { display:block; margin:5px 0; font-size:26px; font-variant-numeric:tabular-nums; line-height:1.2; color:var(--color-heading); }
 .report-metrics small { color:#19896f; font-size:12px; }
 .report-charts { grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr)); }
+.report-charts .report-wide { grid-column:1 / -1; order:-1; }
 .report-pair { grid-template-columns:minmax(0,3fr) minmax(0,2fr); }
 .report-tabs,.workspace .mps-tabs-wrap .mps-tabs { display:flex; flex:none; gap:4px; padding:4px; overflow-x:auto; background:#eaf0f8; border-radius:10px; border:none; }
 .report-tabs { min-height:38px; }

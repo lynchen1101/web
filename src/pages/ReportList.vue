@@ -214,7 +214,7 @@ async function duplicate(id: number) {
 
 async function removeSelected() {
   if (!selected.value.length) return
-  if (!window.confirm(`把所选 ${selected.value.length} 张报表移入回收站？`)) return
+  if (!window.confirm(`把所选 ${selected.value.length} 张报表移入回收站，并清理报表下未被其他报表使用的数据集？`)) return
   error.value = ''
   try {
     for (const id of selected.value) await api.deleteReport(id)
@@ -429,14 +429,6 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
               <span class="tree-caret"></span>
               <span class="node-label">未分类</span>
               <em v-if="!recycle" class="node-count">{{ folderCount('none') }}</em>
-            </div>
-          </li>
-        </ul>
-        <ul class="tree">
-          <li>
-            <div class="tree-node" :class="{ active: route.path === '/reports/params' }" @click="router.push('/reports/params')">
-              <span class="tree-caret"></span>
-              <span class="node-label">参数配置</span>
             </div>
           </li>
         </ul>

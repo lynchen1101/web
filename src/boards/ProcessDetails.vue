@@ -44,7 +44,7 @@ function sort(key: string) {
           </tr>
         </thead>
         <tbody><tr v-for="(record,index) in shown" :key="index">
-          <td v-for="[key] in fields" :key="key" :class="{ late: tab === 'wip' && /^[sf]\d|^[sf]Unlisted/.test(key) && Number(record[key]) > 0 }">
+          <td v-for="[key] in fields" :key="key" :class="{ late: tab === 'wip' && /^[sf]\d/.test(key) && Number(record[key]) > 0 }">
             <template v-if="key === 'rate' && record[key] != null">
               <progress :value="Number(record[key])" max="100"></progress> {{ numberText(record[key]) }}%
             </template>
