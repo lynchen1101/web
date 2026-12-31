@@ -3566,3 +3566,5 @@ body.mps-col-resizing .mps-col-resizer::after {
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
 }
+.workspace .mps-page .mps-th-sort { color:inherit; }
+.workspace .mps-page .mps-th-sort:hover { color:var(--color-primary); }
